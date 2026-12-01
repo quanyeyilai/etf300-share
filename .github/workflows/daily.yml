@@ -40,7 +40,6 @@ jobs:
             data/macro.csv
             data/etf_market.csv
             data/notify_codes.txt
-            data/national.json
           key: etf-archive-v2
 
       - name: 抓取最新份额数据
@@ -63,13 +62,6 @@ jobs:
       - name: 抓取板块估值榜
         continue-on-error: true
         run: python sector.py
-
-      # 科创50 国家队持仓（年报 PDF 解析，报告期内有缓存增量，通常秒级）
-      - name: 抓取国家队持仓
-        continue-on-error: true
-        run: |
-          pip install pypdf -q
-          python national.py
 
       # 用 Secret ETF_USERS 里的账号表重新加密数据。
       # 注意：Secret 内容必须与本地 data/users.txt 一致，否则新账号会被覆盖。

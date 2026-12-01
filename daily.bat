@@ -3,7 +3,6 @@ chcp 65001 >nul
 cd /d "%~dp0"
 echo ===== 开始 %date% %time% =====
 python update.py
-python national.py
 python sector.py
 python notify.py
 python build_single.py

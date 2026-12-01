@@ -65,7 +65,6 @@
   /* 板块榜：横向可滚，纵向不限高，选“全部”时完整展开 */
   .scrollx{overflow-x:auto;border-radius:10px}
   .empty{padding:60px 0;text-align:center;color:var(--muted)}
-  .card .row.nat span{color:#c9a227;font-weight:600}
   footer{color:var(--muted);font-size:12px;text-align:center;margin-top:26px;line-height:1.8}
   @media(max-width:640px){
     .wrap{padding:14px 10px 40px}
@@ -301,18 +300,6 @@ window.ETF_BOOT = function () {
     "588080": "#e91e63", "510050": "#8e44ad", "510500": "#16a085", "512100": "#c0392b", "159915": "#2c3e50"
   };
   const TOTAL_COLOR = "#7b61ff";
-  // 国家队持仓（基金年报披露的期末前十名持有人中的汇金/证金，588080）
-  let NAT = null;
-  try {
-    (window.ETF_NATIONAL.list || []).forEach(e => {
-      const s0 = e.series && e.series[0];
-      if (e.code === "588080" && s0 && s0.holders.length) {
-        NAT = {code: "588080", period: s0.period,
-               shares: s0.holders.reduce((a, h) => a + h.s, 0),
-               pct: s0.holders.reduce((a, h) => a + h.p, 0)};
-      }
-    });
-  } catch (e) {}
   const funds = D.funds.map(f => Object.assign({}, f, {color: COLORS[f.code] || "#888"}));
   const byCode = {};
   funds.forEach(f => byCode[f.code] = f);
@@ -528,8 +515,7 @@ window.ETF_BOOT = function () {
         code, name: isTotal ? (codes.length + " 只合计") : (code + " " + byCode[code].name),
         color: isTotal ? TOTAL_COLOR : byCode[code].color,
         value: yi(v), d1: yi(d1), pct: (d1 != null && v != null && (v - d1)) ? d1 / (v - d1) * 100 : null,
-        flow, dr: yi(rng), drPct: rngPct, rflow: rngFlow, rname: rangeName("cards"),
-        nat: (!isTotal && NAT && code === NAT.code) ? NAT : null
+        flow, dr: yi(rng), drPct: rngPct, rflow: rngFlow, rname: rangeName("cards")
       };
     };
     let html = "";
@@ -545,7 +531,6 @@ window.ETF_BOOT = function () {
       <div class="row"><span>日净流入</span><span class="${cls(o.flow)}">${o.flow == null ? "-" : sign(o.flow) + " 亿"}</span></div>
       <div class="row"><span>区间变化(${o.rname})</span><span class="${cls(o.dr)}">${o.dr == null ? "-" : sign(o.dr) + "（" + sign(o.drPct, 2) + "%）"}</span></div>
       <div class="row"><span>区间净流入</span><span class="${cls(o.rflow)}">${o.rflow == null ? "-" : sign(o.rflow) + " 亿"}</span></div>
-      ${o.nat ? `<div class="row nat"><span>国家队持仓（${o.nat.period.slice(0, 4)} 年报）</span><span>${fmt(o.nat.shares)} 亿份（${o.nat.pct}%）</span></div>` : ""}
     </div>`;
   }
 
@@ -1218,7 +1203,6 @@ window.ETF_BOOT = function () {
     if (b.data) window.ETF_DATA = b.data;
     if (b.macro) window.ETF_MACRO = b.macro;
     if (b.sector) window.ETF_SECTOR = b.sector;
-    if (b.national) window.ETF_NATIONAL = b.national;
   }
   function keepMk(mk, remember) {
     try { sessionStorage.setItem(SKEY, toB64(mk)); } catch (e) {}
