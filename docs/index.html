@@ -572,7 +572,7 @@ window.ETF_BOOT = function () {
       for (const c of state.codes) {
         const arr = s.idx.map(i => { const v = at(c, i); return v == null ? null : +(yi(v)).toFixed(4); });
         opt.series.push({name: c + " " + byCode[c].name, type: "bar", data: delta(arr),
-          itemStyle: {color: byCode[c].color}});
+          itemStyle: {color: p => p.value >= 0 ? "#d92b3a" : "#1a9d5c"}});
       }
     }
     opt.tooltip.valueFormatter = v => v == null ? "-" : Number(v).toFixed(2);
