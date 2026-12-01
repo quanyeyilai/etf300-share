@@ -515,7 +515,8 @@ window.ETF_BOOT = function () {
         code, name: isTotal ? (codes.length + " 只合计") : (code + " " + byCode[code].name),
         color: isTotal ? TOTAL_COLOR : byCode[code].color,
         value: yi(v), d1: yi(d1), pct: (d1 != null && v != null && (v - d1)) ? d1 / (v - d1) * 100 : null,
-        flow, dr: yi(rng), drPct: rngPct, rflow: rngFlow, rname: rangeName("cards")
+        flow, dr: yi(rng), drPct: rngPct, rflow: rngFlow, rname: rangeName("cards"),
+        ddate: dates[last] || ""
       };
     };
     let html = "";
@@ -527,8 +528,8 @@ window.ETF_BOOT = function () {
     return `<div class="card">
       <div class="label"><span class="dot" style="background:${o.color}"></span>${o.name}</div>
       <div class="value">${fmt(o.value)}<small>亿份</small></div>
-      <div class="row"><span>日变化</span><span class="${cls(o.d1)}">${o.d1 == null ? "-" : sign(o.d1) + "（" + sign(o.pct, 2) + "%）"}</span></div>
-      <div class="row"><span>日净流入</span><span class="${cls(o.flow)}">${o.flow == null ? "-" : sign(o.flow) + " 亿"}</span></div>
+      <div class="row"><span>日变化(${o.ddate})</span><span class="${cls(o.d1)}">${o.d1 == null ? "-" : sign(o.d1) + "（" + sign(o.pct, 2) + "%）"}</span></div>
+      <div class="row"><span>日净流入(${o.ddate})</span><span class="${cls(o.flow)}">${o.flow == null ? "-" : sign(o.flow) + " 亿"}</span></div>
       <div class="row"><span>区间变化(${o.rname})</span><span class="${cls(o.dr)}">${o.dr == null ? "-" : sign(o.dr) + "（" + sign(o.drPct, 2) + "%）"}</span></div>
       <div class="row"><span>区间净流入</span><span class="${cls(o.rflow)}">${o.rflow == null ? "-" : sign(o.rflow) + " 亿"}</span></div>
     </div>`;
