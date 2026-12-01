@@ -30,12 +30,13 @@ MARKET_CSV = os.path.join(DATA_DIR, "etf_market.csv")
 MACRO_CSV = os.path.join(DATA_DIR, "macro.csv")
 
 # 关注的基金：代码 -> (交易所, 展示名, 分组)
-# 分组 300 = 沪深300 系；broad = 其他宽基（用于横向对比资金扩散）
+# 分组 300 = 核心宽基（沪深300 系 + 科创50）；broad = 其他宽基（用于横向对比资金扩散）
 FUNDS = {
     "510300": ("SSE", "华泰柏瑞沪深300ETF", "300"),
     "510310": ("SSE", "易方达沪深300ETF", "300"),
     "510330": ("SSE", "华夏沪深300ETF", "300"),
     "159919": ("SZSE", "嘉实沪深300ETF", "300"),
+    "588080": ("SSE", "易方达科创50ETF", "300"),
     "510050": ("SSE", "华夏上证50ETF", "broad"),
     "510500": ("SSE", "南方中证500ETF", "broad"),
     "512100": ("SSE", "南方中证1000ETF", "broad"),
@@ -404,7 +405,7 @@ def build_web_data(rows, mrows):
             "startDate": dates[0] if dates else "",
             "count": len(dates),
             "unit": "万份",
-            "groups": {"300": "沪深300系", "broad": "其他宽基"},
+            "groups": {"300": "核心宽基", "broad": "其他宽基"},
         },
         "funds": meta_funds,
         "dates": dates,
