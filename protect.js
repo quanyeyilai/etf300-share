@@ -43,7 +43,7 @@ async function kekFrom(pw, salt) {
 
 async function main() {
   const bundle = {};
-  for (const [key, file] of [['data', 'data.js'], ['macro', 'macro.js'], ['sector', 'sector.js']]) {
+  for (const [key, file] of [['data', 'data.js'], ['macro', 'macro.js'], ['sector', 'sector.js'], ['stocks', 'stocks.js']]) {
     const p = path.join(DATA_DIR, file);
     bundle[key] = fs.existsSync(p) ? parseJs(p) : null;
   }
