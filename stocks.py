@@ -27,9 +27,9 @@ OUT = os.path.join(BASE, "docs", "data", "stocks.js")
 
 UA = {"User-Agent": "Mozilla/5.0", "Referer": "https://quote.eastmoney.com/"}
 WORKERS = 8
-WIN = 36          # 窗口：36 个月
+WIN = 72          # 窗口：72 个月
 POS_MAX = 0.33    # 相对位置上限（区间下 1/3）
-DRAWDOWN = 0.40   # 距窗口最高点最小回撤
+DRAWDOWN = 0.60   # 距窗口最高点最小回撤
 MIN_MONTHS = 6    # 至少连续低位月数
 TOP = 300         # 输出条数上限
 
@@ -185,7 +185,7 @@ def main():
     payload = {"meta": {"updatedAt": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                         "universe": len(uni), "count": len(result),
                         "latest": cur_month,
-                        "def": "月线低位 = 收盘价处于近36个月价格区间下1/3且距区间高点回撤≥40%；持续 = 连续≥6个月（当月按最新价判定）。数据：东财月K前复权，每月刷新一次完整月线。"},
+                        "def": "月线低位 = 收盘价处于近72个月价格区间下1/3且距区间高点回撤≥60%；持续 = 连续≥6个月（当月按最新价判定）。数据：腾讯月K前复权，每日按最新价刷新。"},
                "list": result[:TOP]}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     open(OUT, "w", encoding="utf-8").write(
