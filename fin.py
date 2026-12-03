@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
 """业绩持续增长股筛选。
 
-口径：最近 6 个已披露报告期中，至少 4 个季度同时满足
-  1) 营业总收入同比增长 > 0（东财 YSTZ）
-  2) 归母净利润同比增长 > 0（东财 SJLTZ）
-  3) 扣非净利润同比增长（扣非摊薄 EPS 本期 > 去年同期）
-  4) 净利率（归母净利/营收）不低于去年同期
+口径：最近 8 个已披露报告期中，至少 6 个季度同时满足
+  1) 营业总收入同比增长 >= 10%（东财 YSTZ）
+  2) 归母净利润同比增长 >= 10%（东财 SJLTZ）
+  3) 净利率（归母净利/营收）较去年同期提升 >= 10%
 输出 docs/data/fin.js（加密打包并入 bundle.js）。
 
 用法：python fin.py            # 增量（最新报告期每日重抓修正，历史用缓存）
@@ -139,20 +138,22 @@ def fetch_universe():
 
 
 def q_ok(cur, prev):
-    """单个报告期是否三项同比全部增长（营收/归母净利/净利率）。返回 (bool, 项数)。"""
+    """单个报告期是否三项同比全部增长 ≥10%（营收/归母净利/净利率）。返回 (bool, 项数)。"""
     if not cur or not prev:
         return False, 0
     ok = 0
     # 营业总收入同比（东财增速字段）
-    if cur["ystz"] is not None and cur["ystz"] > 0:
+    if cur["ystz"] is not None and cur["ystz"] >= 10:
         ok += 1
     # 归母净利润同比
-    if cur["sjltz"] is not None and cur["sjltz"] > 0:
+    if cur["sjltz"] is not None and cur["sjltz"] >= 10:
         ok += 1
-    # 净利率（归母净利/营收）不低于去年同期
+    # 净利率（归母净利/营收）较去年同期提升至少 10%（相对）
     if (cur["np"] is not None and cur["rev"] and cur["rev"] > 0 and
             prev["np"] is not None and prev["rev"] and prev["rev"] > 0):
-        if cur["np"] / cur["rev"] >= prev["np"] / prev["rev"]:
+        nm_c = cur["np"] / cur["rev"]
+        nm_p = prev["np"] / prev["rev"]
+        if nm_c >= nm_p * 1.10:
             ok += 1
     return ok == 3, ok
 
@@ -218,8 +219,9 @@ def main():
         "updated": today.strftime("%Y-%m-%d"),
         "meta": {"universe": len(uni), "count": len(results),
                  "periods": periods[:N_QUARTERS], "latest": periods[0],
-                 "def": "最近 %d 个报告期中至少 %d 个季度同时满足：营业总收入同比增长>0、归母净利润同比增长>0、"
-                        "净利率（归母净利/营收）不低于去年同期。数据：东财上市公司业绩报表，财报披露后自动更新。"
+                 "def": "最近 %d 个报告期中至少 %d 个季度同时满足：营业总收入同比增长>=10%%、"
+                        "归母净利润同比增长>=10%%、净利率较去年同期提升>=10%%。"
+                        "数据：东财上市公司业绩报表，财报披露后自动更新。"
                         % (N_QUARTERS, MIN_Q)},
         "list": results,
     }
