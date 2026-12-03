@@ -442,16 +442,33 @@ def main():
 
     if start > today:
         start = today
+
+    # 新加入的基金在缓存里没有历史：缺历史的交易所改用全量区间抓取一次，
+    # 补齐后恢复正常增量（否则云端生成的数据里新基金只有最近几天）
+    MIN_HIST = 100
+    def _hist_n(code):
+        return sum(1 for r in rows.values() if r["code"] == code)
+    full_start = today - dt.timedelta(days=1800)
+    sse_short = not args.days and bool(rows) and any(_hist_n(c) < MIN_HIST for c in SSE_CODES)
+    szse_short = not args.days and bool(rows) and any(_hist_n(c) < MIN_HIST for c in SZSE_CODES)
+    if sse_short:
+        log("上交所有基金缺历史（%s），按全量区间抓取" %
+            ",".join(c for c in SSE_CODES if _hist_n(c) < MIN_HIST))
+    if szse_short:
+        log("深交所有基金缺历史（%s），按全量区间抓取" %
+            ",".join(c for c in SZSE_CODES if _hist_n(c) < MIN_HIST))
+
     log("抓取区间：%s ~ %s（%s）" % (start, today, "重建" if args.rebuild else "增量"))
 
     added = []
     if args.only != "szse":
-        dates = workdays(start, today)
+        dates = workdays(full_start if sse_short else start, today)
         log("上交所待抓工作日 %d 天" % len(dates))
         added += fetch_sse_range(dates)
     if args.only != "sse":
+        s0 = full_start if szse_short else start
         log("深交所按区间抓取 %s" % ",".join(SZSE_CODES))
-        added += fetch_szse_range(start.strftime("%Y-%m-%d"), today.strftime("%Y-%m-%d"))
+        added += fetch_szse_range(s0.strftime("%Y-%m-%d"), today.strftime("%Y-%m-%d"))
 
     for r in added:
         if r["share"] and r["share"] > 0:

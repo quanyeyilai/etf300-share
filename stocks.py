@@ -26,10 +26,11 @@ CACHE = os.path.join(BASE, "data", "stocks_monthly.json")
 OUT = os.path.join(BASE, "docs", "data", "stocks.js")
 
 UA = {"User-Agent": "Mozilla/5.0", "Referer": "https://quote.eastmoney.com/"}
+UA_SINA = {"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn"}
 WORKERS = 8
 WIN = 72          # 窗口：72 个月
-POS_MAX = 0.33    # 相对位置上限（区间下 1/3）
-DRAWDOWN = 0.60   # 距窗口最高点最小回撤
+POS_MAX = 0.25    # 相对位置上限（区间下 1/4）
+DRAWDOWN = 0.80   # 距窗口最高点最小回撤
 MIN_MONTHS = 6    # 至少连续低位月数
 TOP = 300         # 输出条数上限
 
@@ -55,37 +56,39 @@ def get_json(url, timeout=20):
 
 
 def fetch_universe():
-    """全 A 股快照：代码 -> (名称, 现价, PE, PB, 总市值)。失败页自动补漏重试。"""
-    all_out, total = {}, None
-    for rnd in range(3):
-        out, pn = {}, 1
-        while pn <= 45:
-            u = ("https://push2.eastmoney.com/api/qt/clist/get?pn=%d&pz=200&po=1&np=1"
-                 "&fltt=2&invt=2&fid=f12&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23"
-                 "&fields=f2,f9,f12,f14,f20,f23") % pn
-            try:
-                d = get_json(u)
-            except Exception:
-                pn += 1
-                continue
-            data = d.get("data") or {}
-            diff = data.get("diff") or []
-            if total is None:
-                total = data.get("total") or 0
-            for x in diff:
-                v = x.get("f2")
-                if not isinstance(v, (int, float)):
-                    continue
-                out[x["f12"]] = {"n": x.get("f14", ""), "p": v,
-                                 "pe": x.get("f9"), "pb": x.get("f23"), "cap": x.get("f20")}
-            if total and len(out) >= total:
+    """全 A 股快照（新浪）：代码 -> (名称, 现价, PE, PB, 总市值元)。"""
+    out, page, miss = {}, 1, 0
+    while page <= 70:
+        u = ("https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+             "Market_Center.getHQNodeData?page=%d&num=100&node=hs_a&sort=symbol&asc=1") % page
+        try:
+            b = urllib.request.urlopen(urllib.request.Request(u, headers=UA_SINA),
+                                       timeout=20).read().decode("gbk", "ignore")
+            arr = json.loads(b) if b.strip().startswith("[") else []
+        except Exception:
+            miss += 1
+            if miss > 5:
                 break
-            pn += 1
-        all_out.update(out)
-        if total and len(all_out) >= total:
+            time.sleep(2)
+            continue
+        if not arr:
             break
-        log("  快照第 %d 轮仅得 %d / %d，重试补漏" % (rnd + 1, len(all_out), total))
-    return all_out
+        for x in arr:
+            sym = x.get("symbol", "")
+            if not sym.startswith(("sh", "sz")):
+                continue  # 排除北交所，与月线抓取口径一致
+            try:
+                p = float(x.get("trade"))
+            except (TypeError, ValueError):
+                continue  # 停牌无现价
+            cap, pe, pb = x.get("mktcap"), x.get("per"), x.get("pb")
+            out[sym[2:]] = {"n": x.get("name", ""), "p": p,
+                            "pe": float(pe) if pe not in (None, "", "-") else None,
+                            "pb": float(pb) if pb not in (None, "", "-", 0) else None,
+                            "cap": float(cap) * 1e4 if cap not in (None, "", "-") else None}
+        page += 1
+    log("全 A 快照 %d 只（新浪，%d 页）" % (len(out), page - 1))
+    return out
 
 
 def fetch_monthly(code):
@@ -116,8 +119,6 @@ def is_low(prices):
 def main():
     today = dt.date.today()
     cur_month = today.strftime("%Y-%m")
-    uni = fetch_universe()
-    log("全 A 快照 %d 只" % len(uni))
 
     cache = {}
     if os.path.exists(CACHE):
@@ -127,8 +128,17 @@ def main():
             cache = {}
     last_full = (cache.get("meta") or {}).get("last_full", "")
     prev_month = (today.replace(day=1) - dt.timedelta(days=1)).strftime("%Y-%m")
+    need_rebuild = last_full < prev_month or not cache.get("s")
 
-    if last_full < prev_month or not cache.get("s"):
+    # 每周刷新：非周一且月线缓存有效时跳过（stocks.js 保持本周一的版本）
+    if not need_rebuild and today.weekday() != 0:
+        log("每周刷新模式：非周一且月线缓存有效（完整月至 %s），跳过" % last_full)
+        return
+
+    uni = fetch_universe()
+    log("全 A 快照 %d 只" % len(uni))
+
+    if need_rebuild:
         log("抓取全部 A 股月线（约 2-5 分钟，每月一次）")
         mc = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as ex:
@@ -185,7 +195,7 @@ def main():
     payload = {"meta": {"updatedAt": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                         "universe": len(uni), "count": len(result),
                         "latest": cur_month,
-                        "def": "月线低位 = 收盘价处于近72个月价格区间下1/3且距区间高点回撤≥60%；持续 = 连续≥6个月（当月按最新价判定）。数据：腾讯月K前复权，每日按最新价刷新。"},
+                        "def": "月线低位 = 收盘价处于近72个月价格区间下1/4且距区间高点回撤≥80%；持续 = 连续≥6个月（当月按最新价判定）。数据：腾讯月K前复权，每周一刷新（月初重建月线时同步更新）。"},
                "list": result[:TOP]}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     open(OUT, "w", encoding="utf-8").write(
