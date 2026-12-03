@@ -90,6 +90,7 @@ def fetch_period(rd):
             if not code[:1] in ("6", "0", "3"):
                 continue  # 排除北交所
             out[code] = {"n": x.get("SECURITY_NAME_ABBR", ""),
+                         "ind": x.get("PUBLISHNAME") or "",
                          "rev": x.get("TOTAL_OPERATE_INCOME"),
                          "np": x.get("PARENT_NETPROFIT"),
                          "ystz": x.get("YSTZ"), "sjltz": x.get("SJLTZ")}

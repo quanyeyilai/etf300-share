@@ -73,6 +73,11 @@ jobs:
         continue-on-error: true
         run: python fin.py
 
+      # 业绩反转（个股+行业）筛选：复用财报缓存
+      - name: 筛选业绩反转
+        continue-on-error: true
+        run: python reversal.py
+
       # 用 Secret ETF_USERS 里的账号表重新加密数据。
       # 注意：Secret 内容必须与本地 data/users.txt 一致，否则新账号会被覆盖。
       - name: 加密打包数据

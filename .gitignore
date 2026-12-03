@@ -21,6 +21,7 @@ data/stocks_monthly.json
 data/fin_reports.json
 # 业绩明文不发布
 docs/data/fin.js
+docs/data/rev.js
 data/*.log
 data/*.err
 data/init*.log

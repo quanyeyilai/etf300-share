@@ -277,6 +277,14 @@
     <div class="scroll"><table id="fin-table"></table></div>
   </section>
 
+  <section class="panel" id="panel-rev">
+    <h2>业绩反转 <span>个股：扭亏为盈 / 下行后增速反转 / 逐季改善；行业：营收增速中位数转正或连续上行且亏损面收窄（产能出清信号）；每日更新</span></h2>
+    <div class="subhead" id="rev-ind-count"></div>
+    <div class="scroll"><table id="rev-ind-table"></table></div>
+    <div class="subhead" id="rev-count"></div>
+    <div class="scroll"><table id="rev-table"></table></div>
+  </section>
+
   <section class="panel">
     <h2>明细数据 <span>最近交易日在上，跟随上方区间与基金选择</span></h2>
     <div class="ctrl">
@@ -1115,6 +1123,104 @@ window.ETF_BOOT = function () {
     }
   }
 
+  // ---------------- 业绩反转 ----------------
+  function renderRev() {
+    const box = el("panel-rev");
+    const REV = window.ETF_REV;  // 加密模式下登录后才注入
+    if (!(REV && REV.list && REV.list.length)) { box.hidden = true; return; }
+    const pct = v => v == null ? "-" : (v >= 0 ? "+" : "") + fmt(v, 1) + "%";
+
+    // 行业景气表
+    {
+      const tbl = el("rev-ind-table");
+      const s = {k: "mrev", asc: false};
+      const cols = [["ind", "行业"], ["cnt", "公司数"], ["mrev", "营收中位%"], ["mrev1", "上季%"],
+                    ["mnp", "净利中位%"], ["loss", "亏损面%"], ["loss2", "2季前%"], ["nRev", "反转股"]];
+      const rows = () => REV.inds.slice().sort((a, b) => {
+        const k = s.k;
+        if (a.hit !== b.hit) return b.hit - a.hit;
+        if (k === "ind") return s.asc ? a.ind.localeCompare(b.ind, "zh") : b.ind.localeCompare(a.ind, "zh");
+        const va = a[k] == null ? -Infinity : a[k], vb = b[k] == null ? -Infinity : b[k];
+        return s.asc ? va - vb : vb - va;
+      });
+      const head = () => "<thead><tr>" + cols.map(([k, t]) =>
+        `<th data-k="${k}" style="cursor:pointer" title="点击排序">${t}${s.k === k ? (s.asc ? " ▲" : " ▼") : ""}</th>`
+      ).join("") + "</tr></thead>";
+      const body = () => "<tbody>" + rows().map(x =>
+        `<tr><td><b>${x.ind}</b>${x.hit ? ' <span style="color:#d92b3a">&#9679;</span>' : ""}</td>` +
+        `<td>${x.cnt}</td><td>${pct(x.mrev)}</td><td>${pct(x.mrev1)}</td>` +
+        `<td>${pct(x.mnp)}</td><td>${x.loss == null ? "-" : fmt(x.loss, 1)}</td>` +
+        `<td>${x.loss2 == null ? "-" : fmt(x.loss2, 1)}</td><td>${x.nRev}</td></tr>`
+      ).join("") + "</tbody>";
+      tbl.innerHTML = head() + body();
+      el("rev-ind-count").textContent =
+        "共 " + REV.meta.indCount + " 个行业，其中 " + REV.meta.indHit +
+        " 个出现景气反转（营收中位数转正或连续上行，且亏损面收窄>=3pp，标红点）" +
+        " · 最新报告期 " + REV.meta.latest + " · 点击表头可排序 · 更新于 " + REV.meta.updated;
+      if (!tbl._bound) {
+        tbl._bound = true;
+        tbl.addEventListener("click", e => {
+          const th = e.target.closest("th");
+          if (!th || !th.dataset.k) return;
+          const k = th.dataset.k;
+          if (s.k === k) s.asc = !s.asc;
+          else { s.k = k; s.asc = false; }
+          tbl.innerHTML = head() + body();
+        });
+      }
+    }
+
+    // 个股反转表
+    {
+      const tbl = el("rev-table");
+      const s = {k: "np", asc: false};
+      const cols = [["n", "股票"], ["ind", "行业"], ["typ", "反转类型"], ["p", "现价"],
+                    ["rev", "营收同比"], ["np", "净利同比"], ["tr", "近3季营收%"],
+                    ["cap", "总市值(亿)"], ["pe", "PE"], ["pb", "PB"]];
+      const gv = (r, k) => r.g && r.g[k] != null ? r.g[k] : -Infinity;
+      const rows = () => REV.list.slice().sort((a, b) => {
+        const k = s.k;
+        if (k === "n" || k === "ind" || k === "typ")
+          return s.asc ? String(a[k]).localeCompare(String(b[k]), "zh")
+                       : String(b[k]).localeCompare(String(a[k]), "zh");
+        let va, vb;
+        if (k === "rev" || k === "tr") { va = gv(a, "rev"); vb = gv(b, "rev"); }
+        else if (k === "np") { va = gv(a, "np"); vb = gv(b, "np"); }
+        else { va = a[k] == null ? -Infinity : a[k]; vb = b[k] == null ? -Infinity : b[k]; }
+        return s.asc ? va - vb : vb - va;
+      });
+      const head = () => "<thead><tr>" + cols.map(([k, t]) =>
+        `<th data-k="${k}" style="cursor:pointer" title="点击排序">${t}${s.k === k ? (s.asc ? " ▲" : " ▼") : ""}</th>`
+      ).join("") + "</tr></thead>";
+      const body = () => "<tbody>" + rows().map(r => {
+        const g = r.g || {};
+        const f0 = v => v == null ? "?" : fmt(v, 0);
+        const tr3 = f0(g.p2) + " → " + f0(g.p1) + " → " + f0(g.rev);
+        return `<tr><td><b>${r.n}</b><span class="mini">${r.c}</span></td>` +
+          `<td>${r.ind}</td><td>${r.typ}</td><td>${fmt(r.p, 2)}</td>` +
+          `<td>${pct(g.rev)}</td><td class="${g.np == null ? "" : cls(g.np)}">${pct(g.np)}</td>` +
+          `<td>${tr3}</td><td>${r.cap == null ? "-" : fmt(r.cap, 0)}</td>` +
+          `<td>${r.pe == null ? "-" : fmt(r.pe, 1)}</td>` +
+          `<td>${r.pb == null ? "-" : fmt(r.pb, 2)}</td></tr>`;
+      }).join("") + "</tbody>";
+      tbl.innerHTML = head() + body();
+      el("rev-count").textContent =
+        "全 A " + REV.meta.universe + " 只中共 " + REV.meta.nRev + " 只反转（显示前 " +
+        REV.list.length + "）· 类型：扭亏为盈 / 增速反转 / 逐季改善 · 点击表头可排序";
+      if (!tbl._bound) {
+        tbl._bound = true;
+        tbl.addEventListener("click", e => {
+          const th = e.target.closest("th");
+          if (!th || !th.dataset.k) return;
+          const k = th.dataset.k;
+          if (s.k === k) s.asc = !s.asc;
+          else { s.k = k; s.asc = false; }
+          tbl.innerHTML = head() + body();
+        });
+      }
+    }
+  }
+
   function renderAll() {
     renderCards(); renderMacroCards(); renderMain(); renderDelta(); renderFlow(); renderPremium();
     renderCompare(); renderMargin(); renderDiv(); renderEmotion(); renderFng();
@@ -1277,6 +1383,7 @@ window.ETF_BOOT = function () {
   renderAll();
   renderStocks();
   renderFin();
+  renderRev();
 
 })();
 };
@@ -1328,6 +1435,7 @@ window.ETF_BOOT = function () {
     if (b.sector) window.ETF_SECTOR = b.sector;
     if (b.stocks) window.ETF_STOCKS = b.stocks;
     if (b.fin) window.ETF_FIN = b.fin;
+    if (b.rev) window.ETF_REV = b.rev;
   }
   function keepMk(mk, remember) {
     try { sessionStorage.setItem(SKEY, toB64(mk)); } catch (e) {}

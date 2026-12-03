@@ -5,6 +5,7 @@ echo ===== 开始 %date% %time% =====
 python update.py
 python stocks.py
 python fin.py
+python reversal.py
 python sector.py
 python notify.py
 python build_single.py
