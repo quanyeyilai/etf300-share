@@ -272,7 +272,7 @@
   </section>
 
   <section class="panel" id="panel-fin">
-    <h2>业绩持续增长 <span>最近 6 个季度中至少 4 个季度：总营收、归母净利润同比增长 &gt; 0，且净利率不低于去年同期；每日更新</span></h2>
+    <h2>业绩持续增长 <span>最近 8 个季度中至少 6 个季度：总营收、归母净利润同比增长 &gt; 0，且净利率不低于去年同期；每日更新</span></h2>
     <div class="subhead" id="fin-count"></div>
     <div class="scroll"><table id="fin-table"></table></div>
   </section>
@@ -1060,7 +1060,7 @@ window.ETF_BOOT = function () {
     const FIN = window.ETF_FIN;  // 加密模式下登录后才注入
     if (!(FIN && FIN.list && FIN.list.length)) { box.hidden = true; return; }
     const sort = {k: "q", asc: false};
-    const cols = [["n", "股票"], ["p", "现价"], ["q", "满足季度"], ["q6", "近6季"],
+    const cols = [["n", "股票"], ["p", "现价"], ["q", "满足季度"], ["q6", "近8季"],
                   ["rev", "营收同比"], ["np", "净利同比"], ["nmChg", "净利率变动"],
                   ["cap", "总市值(亿)"], ["pe", "PE"], ["pb", "PB"]];
     const val = (r, k) => {
@@ -1086,7 +1086,7 @@ window.ETF_BOOT = function () {
           ? '<span style="color:#d92b3a">●</span>'
           : '<span style="opacity:.35">○</span>').join("");
         h += `<tr><td><b>${r.n}</b><span class="mini">${r.c}</span></td>` +
-          `<td>${fmt(r.p, 2)}</td><td>${r.q} / 6</td><td>${dots}</td>` +
+          `<td>${fmt(r.p, 2)}</td><td>${r.q} / 8</td><td>${dots}</td>` +
           `<td>${pct(g.rev)}</td>` +
           `<td class="${g.np == null ? "" : cls(g.np)}">${pct(g.np)}</td>` +
           `<td>${g.nmChg == null ? "-" : (g.nmChg >= 0 ? "+" : "") + fmt(g.nmChg, 2) + "pp"}</td>` +

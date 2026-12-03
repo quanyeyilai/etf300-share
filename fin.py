@@ -28,9 +28,9 @@ OUT = os.path.join(WEB_DATA, "fin.js")
 UA_DC = {"User-Agent": "Mozilla/5.0", "Referer": "https://data.eastmoney.com/"}
 UA_SINA = {"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn"}
 
-N_QUARTERS = 6    # 评估窗口（最近 6 个报告期）
-N_PERIODS = 10    # 拉取期数 = 6 + 4 个对比期
-MIN_Q = 4         # 至少满足的季度数
+N_QUARTERS = 8    # 评估窗口（最近 8 个报告期）
+N_PERIODS = 12    # 拉取期数 = 8 + 4 个对比期
+MIN_Q = 6         # 至少满足的季度数
 PAGE = 500
 TOP = 300
 
