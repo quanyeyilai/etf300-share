@@ -18,6 +18,9 @@ data/macro.csv
 data/notify_codes.txt
 data/national.json
 data/stocks_monthly.json
+data/fin_reports.json
+# 业绩明文不发布
+docs/data/fin.js
 data/*.log
 data/*.err
 data/init*.log

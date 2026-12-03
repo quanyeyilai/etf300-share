@@ -271,6 +271,12 @@
     <div class="scroll"><table id="stocks-table"></table></div>
   </section>
 
+  <section class="panel" id="panel-fin">
+    <h2>业绩持续增长 <span>最近 6 个季度中至少 4 个季度：总营收、归母净利润同比增长 &gt; 0，且净利率不低于去年同期；每日更新</span></h2>
+    <div class="subhead" id="fin-count"></div>
+    <div class="scroll"><table id="fin-table"></table></div>
+  </section>
+
   <section class="panel">
     <h2>明细数据 <span>最近交易日在上，跟随上方区间与基金选择</span></h2>
     <div class="ctrl">
@@ -1048,6 +1054,67 @@ window.ETF_BOOT = function () {
     }
   }
 
+  // ---------------- 业绩持续增长 ----------------
+  function renderFin() {
+    const box = el("panel-fin");
+    const FIN = window.ETF_FIN;  // 加密模式下登录后才注入
+    if (!(FIN && FIN.list && FIN.list.length)) { box.hidden = true; return; }
+    const sort = {k: "q", asc: false};
+    const cols = [["n", "股票"], ["p", "现价"], ["q", "满足季度"], ["q6", "近6季"],
+                  ["rev", "营收同比"], ["np", "净利同比"], ["nmChg", "净利率变动"],
+                  ["cap", "总市值(亿)"], ["pe", "PE"], ["pb", "PB"]];
+    const val = (r, k) => {
+      if (k === "rev") return r.g && r.g.rev != null ? r.g.rev : -Infinity;
+      if (k === "np") return r.g && r.g.np != null ? r.g.np : -Infinity;
+      if (k === "nmChg") return r.g && r.g.nmChg != null ? r.g.nmChg : -Infinity;
+      return r[k] == null ? -Infinity : r[k];
+    };
+    const sorted = () => FIN.list.slice().sort((a, b) => {
+      if (sort.k === "n") return sort.asc ? a.n.localeCompare(b.n, "zh") : b.n.localeCompare(a.n, "zh");
+      const va = val(a, sort.k), vb = val(b, sort.k);
+      return sort.asc ? va - vb : vb - va;
+    });
+    const head = () => "<thead><tr>" + cols.map(([k, t]) =>
+      `<th data-k="${k}" style="cursor:pointer" title="点击排序">${t}${sort.k === k ? (sort.asc ? " ▲" : " ▼") : ""}</th>`
+    ).join("") + "</tr></thead>";
+    const pct = v => v == null ? "-" : (v >= 0 ? "+" : "") + fmt(v, 1) + "%";
+    const body = () => {
+      let h = "<tbody>";
+      for (const r of sorted()) {
+        const g = r.g || {};
+        const dots = r.m.map(x => x
+          ? '<span style="color:#d92b3a">●</span>'
+          : '<span style="opacity:.35">○</span>').join("");
+        h += `<tr><td><b>${r.n}</b><span class="mini">${r.c}</span></td>` +
+          `<td>${fmt(r.p, 2)}</td><td>${r.q} / 6</td><td>${dots}</td>` +
+          `<td>${pct(g.rev)}</td>` +
+          `<td class="${g.np == null ? "" : cls(g.np)}">${pct(g.np)}</td>` +
+          `<td>${g.nmChg == null ? "-" : (g.nmChg >= 0 ? "+" : "") + fmt(g.nmChg, 2) + "pp"}</td>` +
+          `<td>${r.cap == null ? "-" : fmt(r.cap, 0)}</td>` +
+          `<td>${r.pe == null ? "-" : fmt(r.pe, 1)}</td>` +
+          `<td>${r.pb == null ? "-" : fmt(r.pb, 2)}</td></tr>`;
+      }
+      return h + "</tbody>";
+    };
+    const tbl = el("fin-table");
+    tbl.innerHTML = head() + body();
+    el("fin-count").textContent =
+      "全 A " + FIN.meta.universe + " 只中共 " + FIN.meta.count + " 只满足条件" +
+      "（显示前 " + FIN.list.length + "）· 最新报告期 " + FIN.meta.latest +
+      " · 点击表头可排序 · 更新于 " + FIN.meta.updatedAt;
+    if (!tbl._finBound) {
+      tbl._finBound = true;
+      tbl.addEventListener("click", e => {
+        const th = e.target.closest("th");
+        if (!th || !th.dataset.k) return;
+        const k = th.dataset.k;
+        if (sort.k === k) sort.asc = !sort.asc;
+        else { sort.k = k; sort.asc = false; }
+        tbl.innerHTML = head() + body();
+      });
+    }
+  }
+
   function renderAll() {
     renderCards(); renderMacroCards(); renderMain(); renderDelta(); renderFlow(); renderPremium();
     renderCompare(); renderMargin(); renderDiv(); renderEmotion(); renderFng();
@@ -1209,6 +1276,7 @@ window.ETF_BOOT = function () {
   syncChips();
   renderAll();
   renderStocks();
+  renderFin();
 
 })();
 };
@@ -1259,6 +1327,7 @@ window.ETF_BOOT = function () {
     if (b.macro) window.ETF_MACRO = b.macro;
     if (b.sector) window.ETF_SECTOR = b.sector;
     if (b.stocks) window.ETF_STOCKS = b.stocks;
+    if (b.fin) window.ETF_FIN = b.fin;
   }
   function keepMk(mk, remember) {
     try { sessionStorage.setItem(SKEY, toB64(mk)); } catch (e) {}

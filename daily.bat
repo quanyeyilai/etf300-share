@@ -4,6 +4,7 @@ cd /d "%~dp0"
 echo ===== 开始 %date% %time% =====
 python update.py
 python stocks.py
+python fin.py
 python sector.py
 python notify.py
 python build_single.py
