@@ -1437,11 +1437,13 @@ window.ETF_BOOT = function () {
     if (b.fin) window.ETF_FIN = b.fin;
     if (b.rev) window.ETF_REV = b.rev;
   }
-  function keepMk(mk, remember) {
+  function keepMk(mk, remember, acc) {
     try { sessionStorage.setItem(SKEY, toB64(mk)); } catch (e) {}
     try {
-      if (remember) localStorage.setItem(LKEY, JSON.stringify({mk: toB64(mk), exp: Date.now() + 7 * 864e5}));
-      else localStorage.removeItem(LKEY);
+      if (remember) {
+        const uexp = acc && acc.e ? new Date(acc.e + "T23:59:59+08:00").getTime() : null;
+        localStorage.setItem(LKEY, JSON.stringify({mk: toB64(mk), exp: Date.now() + 7 * 864e5, uexp: uexp}));
+      } else localStorage.removeItem(LKEY);
     } catch (e) {}
   }
   function logout() {
@@ -1462,7 +1464,10 @@ window.ETF_BOOT = function () {
     }
     try {
       const l = JSON.parse(localStorage.getItem(LKEY) || "null");
-      if (l && l.mk && l.exp > Date.now()) { apply(await decryptData(toArr(l.mk).buffer)); booted(); return true; }
+      if (l && l.mk && l.exp > Date.now() && !(l.uexp && Date.now() > l.uexp)) {
+        apply(await decryptData(toArr(l.mk).buffer)); booted(); return true;
+      }
+      if (l && l.uexp && Date.now() > l.uexp) { try { localStorage.removeItem(LKEY); } catch (e2) {} }
     } catch (e) {}
     return false;
   }
@@ -1475,10 +1480,14 @@ window.ETF_BOOT = function () {
     try {
       const acc = (B.accounts || []).find(a => a.u === user);
       if (!acc) throw new Error("no user");
+      if (acc.e && Date.now() > new Date(acc.e + "T23:59:59+08:00").getTime()) {
+        eEl.textContent = "该账号已于 " + acc.e + " 过期";
+        return;
+      }
       const mk = await unwrap(acc, pw);          // 密码错误 → AES-GCM 解密失败
       const b = await decryptData(mk);
       apply(b);
-      keepMk(mk, !!(kEl && kEl.checked));
+      keepMk(mk, !!(kEl && kEl.checked), acc);
       booted();
     } catch (e) {
       eEl.textContent = "账号或密码不正确";

@@ -1,0 +1,92 @@
+- generic [ref=e1]:
+  - generic [ref=e3]:
+    - heading "宽基ETF 份额与资金追踪" [level=3] [ref=e4]
+    - paragraph [ref=e5]: 本页面为私人看板，请输入账号密码
+    - textbox "账号" [active] [ref=e6]
+    - textbox "密码" [ref=e7]
+    - generic [ref=e8]:
+      - checkbox "记住登录 7 天" [ref=e9]
+      - text: 记住登录 7 天
+    - button "进入" [ref=e10] [cursor=pointer]
+  - generic [ref=e12]:
+    - banner [ref=e13]:
+      - generic [ref=e14]:
+        - heading "宽基ETF 份额与资金追踪" [level=1] [ref=e15]
+        - generic [ref=e16]: 份额来源：上交所 ETF 规模 / 深交所 基金规模（清算后数据）｜行情与净值：东方财富 最新数据日期 - ｜ 共 - 个交易日 ｜ 更新于 -
+      - generic [ref=e17]:
+        - button "深色模式" [ref=e18] [cursor=pointer]
+        - button "如何更新" [ref=e19] [cursor=pointer]
+        - link "导出 CSV" [ref=e20] [cursor=pointer]:
+          - /url: "#"
+    - generic [ref=e21]:
+      - heading "份额趋势 份额变化 = 资金申赎的代理指标" [level=2] [ref=e22]
+      - generic [ref=e23]:
+        - generic [ref=e24]:
+          - generic [ref=e25]: 分组
+          - button "核心宽基" [ref=e26] [cursor=pointer]
+          - button "全部宽基" [ref=e27] [cursor=pointer]
+        - generic [ref=e28]:
+          - generic [ref=e29]: 指标
+          - button "份额（亿份）" [ref=e30] [cursor=pointer]
+          - button "归一化（起点=100）" [ref=e31] [cursor=pointer]
+          - button "5日均线" [ref=e32] [cursor=pointer]
+    - generic [ref=e34]:
+      - heading "每日份额净变化 亿份，申购为正" [level=2] [ref=e36]
+      - heading "净流入金额与成交额 净流入 = 份额变化 × 单位净值" [level=2] [ref=e39]
+    - generic [ref=e41]:
+      - heading "折溢价率 （收盘价 / 单位净值 − 1），大额买盘常推升溢价" [level=2] [ref=e43]
+      - generic [ref=e45]:
+        - heading "宽基横向对比 跟随上方区间的累计资金动向" [level=2] [ref=e46]
+        - generic [ref=e48]:
+          - button "净流入金额（亿元）" [ref=e49] [cursor=pointer]
+          - button "份额变化（%）" [ref=e50] [cursor=pointer]
+    - generic [ref=e52]:
+      - heading "杠杆资金 两融余额与占流通市值比" [level=2] [ref=e54]
+      - heading "股债性价比 沪深300股息率 vs 10年国债，利差越高股票相对越便宜" [level=2] [ref=e57]
+    - heading "市场情绪 两融占比分位45% + 估值分位35% + 波动率分位20%；A股开户数暂无公开日频接口" [level=2] [ref=e60]
+    - heading "恐惧贪婪指数 0=极度恐惧，100=极度贪婪；动量25% + 价格强度15% + 波动率(反向)20% + 成交额热度15% + 两融杠杆15% + 股债利差(反向)10%，各因子按近1年分位合成" [level=2] [ref=e63]
+    - generic [ref=e65]:
+      - heading "板块估值榜 PE / PB 及近 10 年历史分位；点击任意板块查看详细指标" [level=2] [ref=e66]
+      - generic [ref=e67]:
+        - generic [ref=e68]:
+          - generic [ref=e69]: 范围
+          - button "A股行业主题" [ref=e70] [cursor=pointer]
+          - button "全部行业主题" [ref=e71] [cursor=pointer]
+          - button "全市场" [ref=e72] [cursor=pointer]
+        - generic [ref=e73]:
+          - generic [ref=e74]: 排序
+          - button "PE分位" [ref=e75] [cursor=pointer]
+          - button "PB分位" [ref=e76] [cursor=pointer]
+          - button "股息率" [ref=e77] [cursor=pointer]
+          - button "PE" [ref=e78] [cursor=pointer]
+        - generic [ref=e79]:
+          - generic [ref=e80]: 显示
+          - button "10" [ref=e81] [cursor=pointer]
+          - button "20" [ref=e82] [cursor=pointer]
+          - button "全部" [ref=e83] [cursor=pointer]
+      - generic:
+        - table
+    - generic [ref=e84]:
+      - heading "月线低位股 近 72 个月价格区间下 1/4、距高点回撤 ≥ 80%，且连续 ≥ 6 个月；每周刷新" [level=2] [ref=e85]
+      - generic:
+        - table
+    - generic [ref=e86]:
+      - heading "业绩持续增长 最近 8 个季度中至少 6 个季度：总营收、归母净利润同比增长 ≥ 10%，且净利率较去年同期提升 ≥ 10%；每日更新" [level=2] [ref=e87]
+      - generic:
+        - table
+    - generic [ref=e88]:
+      - heading "业绩反转 个股：扭亏为盈 / 下行后增速反转 / 逐季改善；行业：营收增速中位数转正或连续上行且亏损面收窄（产能出清信号）；每日更新" [level=2] [ref=e89]
+      - generic:
+        - table
+      - generic:
+        - table
+    - generic [ref=e90]:
+      - heading "明细数据 最近交易日在上，跟随上方区间与基金选择" [level=2] [ref=e91]
+      - generic [ref=e93]:
+        - generic [ref=e94]: 显示行数
+        - button "20" [ref=e95] [cursor=pointer]
+        - button "60" [ref=e96] [cursor=pointer]
+        - button "全部" [ref=e97] [cursor=pointer]
+      - generic:
+        - table
+    - contentinfo [ref=e98]: 份额单位：原始数据为「万份」，页面统一换算为「亿份」（1 亿份 = 10000 万份）。 净流入金额 = 当日份额变化 × 单位净值，为资金流向的估算值；折溢价率用收盘价与最近可得单位净值计算，仅供近似参考。 ETF 份额与成交额只能反映资金进出，无法识别持有人；国家队持仓以基金定期报告与公告为准。不构成投资建议。

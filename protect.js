@@ -75,12 +75,25 @@ async function main() {
     const parts = s.split(/\s+/);
     if (parts.length < 2) continue;
     const user = parts[0];
-    const pw = parts.slice(1).join(' ');
+    // 第三列若是 YYYY-MM-DD 则视为过期日期（该日 23:59:59 前有效），其余为密码
+    let pw = parts.slice(1).join(' ');
+    let exp = null;
+    const m = parts[parts.length - 1].match(/^(\d{4}-\d{2}-\d{2})$/);
+    if (m && parts.length >= 3) {
+      exp = m[1];
+      pw = parts.slice(1, -1).join(' ');
+      if (new Date(exp + 'T23:59:59+08:00').getTime() < Date.now()) {
+        console.log('跳过已过期账号：' + user + '（' + exp + '）');
+        continue;
+      }
+    }
     const salt = crypto.randomBytes(16);
     const kek = await kekFrom(pw, salt);
     const wn = crypto.randomBytes(12);
     const wrapped = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv: wn }, kek, mk));
-    accounts.push({ u: user, s: b64(salt), n: b64(wn), k: b64(wrapped) });
+    const acc = { u: user, s: b64(salt), n: b64(wn), k: b64(wrapped) };
+    if (exp) acc.e = exp;
+    accounts.push(acc);
   }
   if (!accounts.length) {
     console.error('data/users.txt 里没有有效账号');
