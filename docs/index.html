@@ -1387,7 +1387,9 @@ window.ETF_BOOT = function () {
 
   function rtStatus(day, label, total) {
     const today = new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Shanghai"}).replace(/-/g, "");
-    const live = day === today && label >= RT_START && label <= "15:00:00";
+    const bj = new Date(Date.now() + 8 * 3600 * 1000);
+    const nowHM = String(bj.getUTCHours()).padStart(2, "0") + ":" + String(bj.getUTCMinutes()).padStart(2, "0");
+    const live = day === today && label >= RT_START && label <= "15:00:00" && nowHM >= "09:30" && nowHM <= "15:00";
     const localN = Math.max(0, RT_STATE.pts.length - (RT_STATE.cloud || 0) - (RT_STATE.anchor ? 1 : 0));
     el("rt-status").textContent =
       (live ? "实时数据 · 09:30 起 · 每 5 秒刷新" : "当前非交易时段，显示 09:30 起最近交易日曲线") +
