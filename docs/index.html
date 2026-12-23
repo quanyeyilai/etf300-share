@@ -1416,36 +1416,72 @@ window.ETF_BOOT = function () {
     });
   }
 
+  // 北京时间标签 -> 时间戳（不受浏览器时区影响）
+  function rtTs(day, label) {
+    const p = (label || "00:00:00").split(":");
+    return Date.UTC(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6, 8),
+      (+p[0] || 0) - 8, +p[1] || 0, +p[2] || 0);
+  }
+  function rtHm(ts) {
+    const d = new Date(ts);
+    return String((d.getUTCHours() + 8) % 24).padStart(2, "0") + ":" +
+           String(d.getUTCMinutes()).padStart(2, "0");
+  }
+  // 转成 [时间, 值]，并在午休中间插入空点使曲线断开
+  function rtPairs(vals) {
+    const day = RT_STATE.day;
+    const out = [];
+    let gap = false;
+    vals.forEach((v, i) => {
+      const label = RT_STATE.pts[i].label;
+      if (!gap && label >= "13:00:00" && out.length) {
+        out.push([rtTs(day, "12:15:00"), null]);
+        gap = true;
+      }
+      out.push([rtTs(day, label), v]);
+    });
+    return out;
+  }
+
   function rtDraw() {
     const pts = RT_STATE.pts;
-    if (!pts.length) return;
+    if (!pts.length || !RT_STATE.day) return;
     const dark = isDark();
-    const labels = pts.map(p => p.label);
+    const day = RT_STATE.day;
+    const lunch = [[{xAxis: rtTs(day, "11:30:00")}, {xAxis: rtTs(day, "13:00:00")}]];
     const series = RT_KEYS.map((k, i) => ({
       name: k, type: "line", smooth: false, symbol: "none", connectNulls: false,
       lineStyle: {width: 2, color: RT_COLORS[i]}, itemStyle: {color: RT_COLORS[i]},
-      data: rtSeriesData(pts.map(p => p[k])),
-      markLine: i === 0 ? {symbol: "none", silent: true,
-        lineStyle: {type: "dashed", color: "#999", width: 1},
-        label: {show: true, formatter: "午间休市", fontSize: 10, color: "#999"},
-        data: [{xAxis: "11:30:00"}]} : undefined
+      data: rtPairs(rtSeriesData(pts.map(p => p[k]))),
+      markArea: i === 0 ? {silent: true,
+        itemStyle: {color: dark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.035)"},
+        label: {show: true, formatter: "午间休市", fontSize: 10, color: "#999", position: "insideTop"},
+        data: lunch} : undefined
     }));
     if (RT_STATE.total) {
       series.push({name: "总计", type: "line", smooth: false, symbol: "none",
         lineStyle: {width: 2.5, type: "dashed", color: dark ? "#bbb" : "#444"},
         itemStyle: {color: dark ? "#bbb" : "#444"},
-        data: rtSeriesData(pts.map(p => RT_KEYS.reduce((a, k) => a + (p[k] || 0), 0)))});
+        data: rtPairs(rtSeriesData(pts.map(p => RT_KEYS.reduce((a, k) => a + (p[k] || 0), 0))))});
     }
 
     const opt = {
       animation: false,
       backgroundColor: "transparent",
       tooltip: {trigger: "axis", axisPointer: {type: "line"},
-        valueFormatter: v => v == null ? "-" : Number(v).toFixed(2) + " 亿"},
+        formatter: ps => {
+          if (!ps || !ps.length) return "";
+          let s = rtHm(ps[0].value[0]) + "<br/>";
+          ps.forEach(p => {
+            if (p.value[1] != null) s += p.marker + p.seriesName + "：" + Number(p.value[1]).toFixed(2) + " 亿<br/>";
+          });
+          return s;
+        }},
       legend: {show: false},
       grid: {left: 55, right: 20, top: 32, bottom: 40},
-      xAxis: {type: "category", data: labels, boundaryGap: false,
-        axisLabel: {color: dark ? "#9aa5b8" : "#6b7488", fontSize: 10, interval: Math.max(0, Math.floor(labels.length / 8))},
+      xAxis: {type: "time", min: rtTs(day, RT_START), max: rtTs(day, "15:00:00"),
+        minInterval: 30 * 60 * 1000,
+        axisLabel: {color: dark ? "#9aa5b8" : "#6b7488", fontSize: 10, formatter: rtHm},
         axisLine: {lineStyle: {color: dark ? "#444" : "#ddd"}}},
       yAxis: {type: RT_STATE.scale === "log" ? "log" : "value",
         name: RT_STATE.mode === "cum" ? "亿元" : "亿元/间隔",
