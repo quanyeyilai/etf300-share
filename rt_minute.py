@@ -75,8 +75,13 @@ def main():
     if not vals or not stamp:
         print("行情抓取失败，稍后重试")
         return
-    day = stamp[:8]
+    day = now.strftime("%Y%m%d")
+    if stamp[:8] != day:
+        print("行情时间戳非当日，跳过:", stamp)
+        return
     label = stamp[8:10] + ":" + stamp[10:12] + ":00"
+    if label < "09:30:00":
+        label = "09:30:00"
     pt = {"label": label}
     for k, v in cats.items():
         pt[k] = round(sum(vals.get(s, 0) for s in v["std"]) / 10000, 2)

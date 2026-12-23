@@ -291,7 +291,7 @@
   </section>
 
   <section class="panel" id="panel-rt">
-    <h2>当日宽基ETF累计成交额 <span>全市场宽基 ETF 实时成交额（亿元），盘中每 5 秒刷新；数据源：腾讯行情</span></h2>
+    <h2>当日宽基ETF累计成交额 <span>09:30 开盘起累计成交额（亿元），盘中每 5 秒刷新；非交易时段显示最近交易日完整曲线；数据源：腾讯行情</span></h2>
     <div class="ctrl" style="flex-wrap:wrap">
       <div class="group"><span class="tag">曲线</span>
         <button class="rtbtn on" data-m="cum">累计</button>
@@ -1254,34 +1254,57 @@ window.ETF_BOOT = function () {
   // ---------------- 当日宽基 ETF 实时成交额 ----------------
   const RT_KEYS = ["上证50", "沪深300", "中证500", "中证1000", "中证2000", "创业板", "科创50"];
   const RT_COLORS = ["#1f77b4", "#d92b3a", "#2ca02c", "#ff7f0e", "#9467bd", "#e377c2", "#8c564b"];
+  const RT_START = "09:30:00";
   const RT_STATE = {mode: "cum", scale: "linear", std: true, total: true, loading: false,
-                    pts: [], day: null, ts: null, last: null};
+                    pts: [], day: null, ts: null, last: null, cloud: 0, anchor: false};
   const RT_KEY = "etf_rt_pts";
 
-  function rtLoad() {
-    const day = new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Shanghai"}).replace(/-/g, "");
-    const map = {};
-    // 云端每分钟历史点（加密包内分发）
-    const c = window.ETF_RT;
-    if (c && c.day === day && c.points && c.points.length) {
-      c.points.forEach(p => { map[p.label] = p; });
+  function rtBlank() {
+    const p = {label: RT_START};
+    RT_KEYS.forEach(k => { p[k] = 0; });
+    return p;
+  }
+  // 曲线一律从 09:30 起；若首个采集点晚于 09:30，补一个零点锚点
+  function rtEnsureStart() {
+    if (!RT_STATE.pts.length) { RT_STATE.anchor = false; return; }
+    if (RT_STATE.pts[0].label > RT_START) {
+      RT_STATE.pts.unshift(rtBlank());
+      RT_STATE.anchor = true;
+    } else RT_STATE.anchor = false;
+  }
+  function rtLoad(day) {
+    if (!RT_STATE.std) {
+      RT_STATE.day = day || null; RT_STATE.pts = []; RT_STATE.last = null;
+      RT_STATE.cloud = 0; RT_STATE.anchor = false;
+      return;
     }
-    // 本地 5 秒实时点（同分钟覆盖云端点）
+    const c = window.ETF_RT;
+    const cloud = (c && c.day && c.points && c.points.length) ? c : null;
+    let local = null;
     try {
       const o = JSON.parse(localStorage.getItem(RT_KEY) || "null");
-      if (o && o.day === day && o.pts && o.pts.length) {
-        o.pts.forEach(p => { map[p.label] = p; });
-      }
+      if (o && o.day && o.pts && o.pts.length) local = o;
     } catch (e) {}
-    const pts = Object.keys(map).sort().map(k => map[k]);
-    if (pts.length) {
-      RT_STATE.day = day; RT_STATE.pts = pts;
-      RT_STATE.last = pts[pts.length - 1];
-      RT_STATE.cloud = c && c.day === day ? c.points.length : 0;
+    // 取云端最近交易日（不要求等于今天），本地点只与同一交易日合并，避免跨日混用
+    const base = day || (cloud ? cloud.day : (local ? local.day : null));
+    const map = {};
+    let cloudN = 0;
+    if (cloud && cloud.day === base) {
+      cloud.points.forEach(p => { if (p.label && p.label >= RT_START) { map[p.label] = p; cloudN++; } });
     }
+    if (local && local.day === base) {
+      local.pts.forEach(p => { if (p.label && p.label >= RT_START) map[p.label] = p; });
+    }
+    RT_STATE.day = base;
+    RT_STATE.cloud = cloudN;
+    RT_STATE.pts = Object.keys(map).sort().map(k => map[k]);
+    RT_STATE.anchor = false;
+    rtEnsureStart();
+    RT_STATE.last = RT_STATE.pts.length ? RT_STATE.pts[RT_STATE.pts.length - 1] : null;
   }
   function rtSave() {
-    try { localStorage.setItem(RT_KEY, JSON.stringify({day: RT_STATE.day, pts: RT_STATE.pts.slice(-400)})); } catch (e) {}
+    const pts = RT_STATE.anchor ? RT_STATE.pts.slice(1) : RT_STATE.pts;
+    try { localStorage.setItem(RT_KEY, JSON.stringify({day: RT_STATE.day, pts: pts.slice(-400)})); } catch (e) {}
   }
 
   function rtFetch() {
@@ -1318,7 +1341,8 @@ window.ETF_BOOT = function () {
   function rtFinish(vals, ts) {
     RT_STATE.loading = false;
     if (!Object.keys(vals).length) {
-      el("rt-status").textContent = "行情连接失败，5 秒后重试（需联网）";
+      el("rt-status").textContent = "行情连接失败，5 秒后重试（需联网）" +
+        (RT_STATE.pts.length ? " · 当前显示 09:30 起 " + (RT_STATE.day || "最近交易日") + " 曲线" : "");
       return;
     }
     const BB = window.ETF_BROADBASE;
@@ -1331,7 +1355,17 @@ window.ETF_BOOT = function () {
     const stamp = ts || new Date().toISOString().slice(0, 19).replace(/-|T/g, "").replace(/:/g, "");
     const day = stamp.slice(0, 8);
     const label = stamp.slice(8, 10) + ":" + stamp.slice(10, 12) + ":" + stamp.slice(12, 14);
-    if (RT_STATE.day && RT_STATE.day !== day) { RT_STATE.pts = []; RT_STATE.cloud = 0; }
+    if (label < RT_START) {
+      el("rt-status").textContent = RT_STATE.pts.length
+        ? "当前非交易时段，显示 09:30 起最近交易日曲线（" + RT_STATE.day + "）"
+        : "等待 09:30 开盘数据…";
+      rtDraw();
+      return;
+    }
+    if (RT_STATE.day !== day) {
+      RT_STATE.pts = []; RT_STATE.last = null; RT_STATE.cloud = 0; RT_STATE.anchor = false;
+      rtLoad(day);
+    }
     RT_STATE.day = day; RT_STATE.ts = label;
     const last = RT_STATE.last;
     const changed = !last || last.label !== label || RT_KEYS.some(k => Math.abs((last[k] || 0) - sums[k]) > 0.001);
@@ -1341,17 +1375,19 @@ window.ETF_BOOT = function () {
       if (idx >= 0) RT_STATE.pts[idx] = pt;
       else RT_STATE.pts.push(pt);
       RT_STATE.pts.sort((a, b) => a.label.localeCompare(b.label));
-      if (RT_STATE.pts.length > 400) RT_STATE.pts.shift();
+      rtEnsureStart();
+      while (RT_STATE.pts.length > 400) RT_STATE.pts.splice(RT_STATE.anchor ? 1 : 0, 1);
       RT_STATE.last = RT_STATE.pts[RT_STATE.pts.length - 1];
       rtSave();
     }
     const today = new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Shanghai"}).replace(/-/g, "");
-    const live = day === today && label >= "09:30:00" && label <= "15:00:00";
+    const live = day === today && label >= RT_START && label <= "15:00:00";
     const total = RT_KEYS.reduce((a, k) => a + sums[k], 0);
+    const localN = Math.max(0, RT_STATE.pts.length - (RT_STATE.cloud || 0) - (RT_STATE.anchor ? 1 : 0));
     el("rt-status").textContent =
-      (live ? "实时数据 · 每 5 秒刷新" : "当前非交易时段，显示最近交易日收盘数据") +
+      (live ? "实时数据 · 09:30 起 · 每 5 秒刷新" : "当前非交易时段，显示 09:30 起最近交易日曲线") +
       " · 行情时间 " + day + " " + label + " · 七类合计 " + total.toFixed(1) + " 亿" +
-      (" · 云端历史 " + (RT_STATE.cloud || 0) + " 点 + 本地 " + (RT_STATE.pts.length - (RT_STATE.cloud || 0)) + " 点");
+      (" · 云端历史 " + (RT_STATE.cloud || 0) + " 点 + 本地 " + localN + " 点");
     rtDraw();
   }
 
@@ -1452,6 +1488,8 @@ window.ETF_BOOT = function () {
         if (next !== RT_STATE.std) {
           RT_STATE.std = next;
           RT_STATE.pts = []; RT_STATE.last = null; RT_STATE.day = null;
+          rtLoad();
+          rtDraw();
           rtFetch();
         }
       }
