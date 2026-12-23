@@ -27,17 +27,29 @@ jobs:
       - name: 抓取分钟成交额
         run: python rt_minute.py
 
+      # 非交易时段脚本不写数据，此时无需重打包、避免空提交
+      - name: 检查是否有新数据
+        id: check
+        run: |
+          if git diff --quiet -- docs/data/rt.js; then
+            echo "changed=false" >> $GITHUB_OUTPUT
+            echo "非交易时段，跳过"
+          else
+            echo "changed=true" >> $GITHUB_OUTPUT
+          fi
+
       # 实时数据必须重新加密打包，才能随页面分发给登录用户
       - name: 加密打包数据
+        if: steps.check.outputs.changed == 'true'
         env:
           ETF_USERS: ${{ secrets.ETF_USERS }}
         run: node protect.js
 
       - name: 提交并推送
+        if: steps.check.outputs.changed == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git pull --rebase origin main
           git add docs/data/rt.js docs/data/bundle.js
           if git diff --staged --quiet; then
             echo "盘中数据无变化，跳过提交"
