@@ -50,6 +50,11 @@
   @media(max-width:640px){.ranges{gap:6px}.ranges .tag{width:100%}}
   .ranges .tag,.ranges button{flex:0 0 auto}
   .subhead{font-size:12px;color:var(--muted);margin:10px 0 2px}
+  .rtbtn{font-size:12px;padding:5px 10px;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:8px;cursor:pointer}
+  .rtbtn:hover{border-color:#3a6ef0}
+  .rtbtn.on{background:#3a6ef0;border-color:#3a6ef0;color:#fff}
+  .rt-legend{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
+  .rt-legend span{font-size:11.5px;padding:4px 9px;border-radius:12px;border:1px solid var(--line);background:rgba(58,110,240,.05);white-space:nowrap}
   .mini{display:block;font-size:10px;color:var(--muted);font-weight:400}
   #sec-table tbody tr{cursor:pointer}
   #sec-table tbody tr.cur td{background:rgba(58,110,240,.12)}
@@ -283,6 +288,31 @@
     <div class="scroll"><table id="rev-ind-table"></table></div>
     <div class="subhead" id="rev-count"></div>
     <div class="scroll"><table id="rev-table"></table></div>
+  </section>
+
+  <section class="panel" id="panel-rt">
+    <h2>当日宽基ETF累计成交额 <span>全市场宽基 ETF 实时成交额（亿元），盘中每 5 秒刷新；数据源：腾讯行情</span></h2>
+    <div class="ctrl" style="flex-wrap:wrap">
+      <div class="group"><span class="tag">曲线</span>
+        <button class="rtbtn on" data-m="cum">累计</button>
+        <button class="rtbtn" data-m="delta">分时增量</button>
+        <button class="rtbtn" data-m="flow">5秒流</button>
+      </div>
+      <div class="group"><span class="tag">坐标</span>
+        <button class="rtbtn on" data-s="linear">线性</button>
+        <button class="rtbtn" data-s="log">对数</button>
+      </div>
+      <div class="group"><span class="tag">口径</span>
+        <button class="rtbtn" data-o="all">含增</button>
+        <button class="rtbtn on" data-o="std">仅标准</button>
+      </div>
+      <div class="group"><span class="tag">辅助</span>
+        <button class="rtbtn on" data-t="total">总计线</button>
+      </div>
+    </div>
+    <div id="rt-legend" class="rt-legend"></div>
+    <div id="chart-rt" class="chart"></div>
+    <div class="subhead" id="rt-status">正在连接行情…</div>
   </section>
 
   <section class="panel">
@@ -1221,6 +1251,198 @@ window.ETF_BOOT = function () {
     }
   }
 
+  // ---------------- 当日宽基 ETF 实时成交额 ----------------
+  const RT_KEYS = ["上证50", "沪深300", "中证500", "中证1000", "中证2000", "创业板", "科创50"];
+  const RT_COLORS = ["#1f77b4", "#d92b3a", "#2ca02c", "#ff7f0e", "#9467bd", "#e377c2", "#8c564b"];
+  const RT_STATE = {mode: "cum", scale: "linear", std: true, total: true, loading: false,
+                    pts: [], day: null, ts: null, last: null};
+  const RT_KEY = "etf_rt_pts";
+
+  function rtLoad() {
+    try {
+      const o = JSON.parse(localStorage.getItem(RT_KEY) || "null");
+      const day = new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Shanghai"}).replace(/-/g, "");
+      if (o && o.day === day && o.pts && o.pts.length) {
+        RT_STATE.day = day; RT_STATE.pts = o.pts;
+        RT_STATE.last = o.pts[o.pts.length - 1];
+      }
+    } catch (e) {}
+  }
+  function rtSave() {
+    try { localStorage.setItem(RT_KEY, JSON.stringify({day: RT_STATE.day, pts: RT_STATE.pts.slice(-400)})); } catch (e) {}
+  }
+
+  function rtFetch() {
+    const BB = window.ETF_BROADBASE;
+    if (!BB || RT_STATE.loading) return;
+    RT_STATE.loading = true;
+    const kind = RT_STATE.std ? "std" : "all";
+    const syms = [];
+    RT_KEYS.forEach(k => (BB[k][kind] || []).forEach(s => { if (syms.indexOf(s) < 0) syms.push(s); }));
+    const batches = [];
+    for (let i = 0; i < syms.length; i += 60) batches.push(syms.slice(i, i + 60));
+    const vals = {};
+    let done = 0, ts = null;
+    batches.forEach(batch => {
+      const s = document.createElement("script");
+      s.src = "https://qt.gtimg.cn/q=" + batch.join(",") + "&r=" + Date.now();
+      s.onload = function () {
+        batch.forEach(sym => {
+          const v = window["v_" + sym];
+          if (!v) return;
+          const f = v.split("~");
+          const amt = Number(f[37]);
+          if (isFinite(amt) && amt >= 0) vals[sym] = amt;
+          if (f[30] && f[30].length >= 14) ts = f[30];
+        });
+        s.remove();
+        if (++done === batches.length) rtFinish(vals, ts);
+      };
+      s.onerror = function () { s.remove(); if (++done === batches.length) rtFinish(vals, ts); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function rtFinish(vals, ts) {
+    RT_STATE.loading = false;
+    if (!Object.keys(vals).length) {
+      el("rt-status").textContent = "行情连接失败，5 秒后重试（需联网）";
+      return;
+    }
+    const BB = window.ETF_BROADBASE;
+    const kind = RT_STATE.std ? "std" : "all";
+    const sums = {};
+    RT_KEYS.forEach(k => {
+      const list = BB[k][kind] || [];
+      sums[k] = list.reduce((a, s) => a + (vals[s] || 0), 0) / 10000; // 万元 -> 亿元
+    });
+    const stamp = ts || new Date().toISOString().slice(0, 19).replace(/-|T/g, "").replace(/:/g, "");
+    const day = stamp.slice(0, 8);
+    const label = stamp.slice(8, 10) + ":" + stamp.slice(10, 12) + ":" + stamp.slice(12, 14);
+    if (RT_STATE.day && RT_STATE.day !== day) { RT_STATE.pts = []; }
+    RT_STATE.day = day; RT_STATE.ts = label;
+    const last = RT_STATE.last;
+    const changed = !last || last.label !== label || RT_KEYS.some(k => Math.abs((last[k] || 0) - sums[k]) > 0.001);
+    if (changed) {
+      const pt = Object.assign({label: label}, sums);
+      RT_STATE.pts.push(pt);
+      if (RT_STATE.pts.length > 400) RT_STATE.pts.shift();
+      RT_STATE.last = pt;
+      rtSave();
+    }
+    const today = new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Shanghai"}).replace(/-/g, "");
+    const live = day === today && label >= "09:30:00" && label <= "15:00:00";
+    const total = RT_KEYS.reduce((a, k) => a + sums[k], 0);
+    el("rt-status").textContent =
+      (live ? "实时数据 · 每 5 秒刷新" : "当前非交易时段，显示最近交易日收盘数据") +
+      " · 行情时间 " + day + " " + label + " · 七类合计 " + total.toFixed(1) + " 亿" +
+      (RT_STATE.pts.length > 1 ? " · 已采集 " + RT_STATE.pts.length + " 点" : "");
+    rtDraw();
+  }
+
+  function rtSeriesData(vals) {
+    if (RT_STATE.mode === "cum") return vals.map(v => v == null || v <= 0 ? null : +v.toFixed(2));
+    if (RT_STATE.mode === "flow") {
+      return vals.map((v, i) => {
+        if (i === 0 || v == null || vals[i - 1] == null) return null;
+        const d = v - vals[i - 1];
+        return Math.abs(d) < 0.001 ? null : +d.toFixed(2);
+      });
+    }
+    // 分时增量：按分钟取末值，再求相邻分钟差
+    const byMin = {};
+    vals.forEach((v, i) => {
+      const at = (RT_STATE.pts[i].label || "").slice(0, 5);
+      if (at && v != null) byMin[at] = v;
+    });
+    const mins = Object.keys(byMin).sort();
+    return vals.map((v, i) => {
+      const at = (RT_STATE.pts[i].label || "").slice(0, 5);
+      const j = mins.indexOf(at);
+      if (j <= 0) return null;
+      const d = byMin[at] - byMin[mins[j - 1]];
+      return Math.abs(d) < 0.001 ? null : +d.toFixed(2);
+    });
+  }
+
+  function rtDraw() {
+    const pts = RT_STATE.pts;
+    if (!pts.length) return;
+    const dark = isDark();
+    const labels = pts.map(p => p.label);
+    const series = RT_KEYS.map((k, i) => ({
+      name: k, type: "line", smooth: false, symbol: "none", connectNulls: false,
+      lineStyle: {width: 2, color: RT_COLORS[i]}, itemStyle: {color: RT_COLORS[i]},
+      data: rtSeriesData(pts.map(p => p[k])),
+      markLine: i === 0 ? {symbol: "none", silent: true,
+        lineStyle: {type: "dashed", color: "#999", width: 1},
+        label: {show: true, formatter: "午间休市", fontSize: 10, color: "#999"},
+        data: [{xAxis: "11:30:00"}]} : undefined
+    }));
+    if (RT_STATE.total) {
+      series.push({name: "总计", type: "line", smooth: false, symbol: "none",
+        lineStyle: {width: 2.5, type: "dashed", color: dark ? "#bbb" : "#444"},
+        itemStyle: {color: dark ? "#bbb" : "#444"},
+        data: rtSeriesData(pts.map(p => RT_KEYS.reduce((a, k) => a + (p[k] || 0), 0)))});
+    }
+
+    const opt = {
+      animation: false,
+      backgroundColor: "transparent",
+      tooltip: {trigger: "axis", axisPointer: {type: "line"},
+        valueFormatter: v => v == null ? "-" : Number(v).toFixed(2) + " 亿"},
+      legend: {show: false},
+      grid: {left: 55, right: 20, top: 20, bottom: 40},
+      xAxis: {type: "category", data: labels, boundaryGap: false,
+        axisLabel: {color: dark ? "#9aa5b8" : "#6b7488", fontSize: 10, interval: Math.max(0, Math.floor(labels.length / 8))},
+        axisLine: {lineStyle: {color: dark ? "#444" : "#ddd"}}},
+      yAxis: {type: RT_STATE.scale === "log" ? "log" : "value",
+        name: RT_STATE.mode === "cum" ? "亿元" : "亿元/间隔",
+        nameTextStyle: {color: dark ? "#9aa5b8" : "#6b7488", fontSize: 10},
+        min: RT_STATE.scale === "log" ? 0.01 : 0,
+        splitLine: {lineStyle: {color: dark ? "#2a2f3d" : "#edf0f6"}},
+        axisLabel: {color: dark ? "#9aa5b8" : "#6b7488", fontSize: 10}},
+      series: series
+    };
+    chart("chart-rt").setOption(opt, true);
+    // 图例：每类最新累计成交额 + 成分只数
+    const BB = window.ETF_BROADBASE;
+    const kind = RT_STATE.std ? "std" : "all";
+    const last = RT_STATE.last || {};
+    el("rt-legend").innerHTML = RT_KEYS.map((k, i) =>
+      '<span style="border-color:' + RT_COLORS[i] + ';color:' + RT_COLORS[i] + '">' +
+      k + ' ' + (last[k] == null ? "-" : last[k].toFixed(1)) + '亿（' +
+      (BB[k][kind] || []).length + '只）</span>').join("");
+  }
+
+  function renderRt() {
+    const BB = window.ETF_BROADBASE;
+    const box = el("panel-rt");
+    if (!BB) { box.hidden = true; return; }
+    rtLoad();
+    rtDraw();
+    rtFetch();
+    setInterval(rtFetch, 5000);
+    box.addEventListener("click", e => {
+      const b = e.target.closest("button.rtbtn");
+      if (!b) return;
+      const group = b.parentElement;
+      group.querySelectorAll("button.rtbtn").forEach(x => x.classList.remove("on"));
+      b.classList.add("on");
+      if (b.dataset.m) { RT_STATE.mode = b.dataset.m; rtDraw(); }
+      else if (b.dataset.s) { RT_STATE.scale = b.dataset.s; rtDraw(); }
+      else if (b.dataset.t) { RT_STATE.total = !RT_STATE.total; b.classList.toggle("on", RT_STATE.total); rtDraw(); }
+      else if (b.dataset.o) {
+        const next = b.dataset.o === "std";
+        if (next !== RT_STATE.std) {
+          RT_STATE.std = next;
+          RT_STATE.pts = []; RT_STATE.last = null; RT_STATE.day = null;
+          rtFetch();
+        }
+      }
+    });
+  }
+
   function renderAll() {
     renderCards(); renderMacroCards(); renderMain(); renderDelta(); renderFlow(); renderPremium();
     renderCompare(); renderMargin(); renderDiv(); renderEmotion(); renderFng();
@@ -1384,6 +1606,7 @@ window.ETF_BOOT = function () {
   renderStocks();
   renderFin();
   renderRev();
+  renderRt();
 
 })();
 };
@@ -1436,6 +1659,7 @@ window.ETF_BOOT = function () {
     if (b.stocks) window.ETF_STOCKS = b.stocks;
     if (b.fin) window.ETF_FIN = b.fin;
     if (b.rev) window.ETF_REV = b.rev;
+    if (b.broadbase) window.ETF_BROADBASE = b.broadbase;
   }
   function keepMk(mk, remember, acc) {
     try { sessionStorage.setItem(SKEY, toB64(mk)); } catch (e) {}
