@@ -1,4 +1,5 @@
 __pycache__/
+.playwright-cli/
 *.py[cod]
 # 微信推送密钥（不入库）
 data/notify_config.json
