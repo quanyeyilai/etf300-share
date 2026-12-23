@@ -1362,6 +1362,7 @@ window.ETF_BOOT = function () {
       rtDraw();
       return;
     }
+    if (label > "15:00:00") label = "15:00:00";
     if (RT_STATE.day !== day) {
       RT_STATE.pts = []; RT_STATE.last = null; RT_STATE.cloud = 0; RT_STATE.anchor = false;
       rtLoad(day);
@@ -1380,15 +1381,49 @@ window.ETF_BOOT = function () {
       RT_STATE.last = RT_STATE.pts[RT_STATE.pts.length - 1];
       rtSave();
     }
+    rtStatus(day, label, RT_KEYS.reduce((a, k) => a + sums[k], 0));
+    rtDraw();
+  }
+
+  function rtStatus(day, label, total) {
     const today = new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Shanghai"}).replace(/-/g, "");
     const live = day === today && label >= RT_START && label <= "15:00:00";
-    const total = RT_KEYS.reduce((a, k) => a + sums[k], 0);
     const localN = Math.max(0, RT_STATE.pts.length - (RT_STATE.cloud || 0) - (RT_STATE.anchor ? 1 : 0));
     el("rt-status").textContent =
       (live ? "实时数据 · 09:30 起 · 每 5 秒刷新" : "当前非交易时段，显示 09:30 起最近交易日曲线") +
       " · 行情时间 " + day + " " + label + " · 七类合计 " + total.toFixed(1) + " 亿" +
       (" · 云端历史 " + (RT_STATE.cloud || 0) + " 点 + 本地 " + localN + " 点");
-    rtDraw();
+  }
+
+  // 定时拉最新明文云端分钟曲线（绕开 bundle.js 缓存，避免只显示本地 5 秒点）
+  function rtCloudSync() {
+    if (!RT_STATE.std) return;
+    const s = document.createElement("script");
+    s.src = "data/rt.js?t=" + Date.now();
+    s.onload = function () {
+      s.remove();
+      const c = window.ETF_RT;
+      if (!c || !c.points || !c.points.length) return;
+      if (RT_STATE.day && c.day < RT_STATE.day) return;
+      if (RT_STATE.day !== c.day) {
+        RT_STATE.pts = []; RT_STATE.last = null; RT_STATE.cloud = 0; RT_STATE.anchor = false;
+      }
+      const map = {};
+      RT_STATE.pts.forEach(p => { map[p.label] = p; });
+      c.points.forEach(p => { if (p.label && p.label >= RT_START) map[p.label] = p; });
+      RT_STATE.day = c.day;
+      RT_STATE.cloud = c.points.length;
+      RT_STATE.pts = Object.keys(map).sort().map(k => map[k]);
+      RT_STATE.anchor = false;
+      rtEnsureStart();
+      RT_STATE.last = RT_STATE.pts[RT_STATE.pts.length - 1];
+      rtSave();
+      rtStatus(RT_STATE.day, RT_STATE.ts || "15:00:00",
+        RT_KEYS.reduce((a, k) => a + (RT_STATE.last[k] || 0), 0));
+      rtDraw();
+    };
+    s.onerror = function () { s.remove(); };
+    document.head.appendChild(s);
   }
 
   function rtSeriesData(vals) {
@@ -1496,8 +1531,10 @@ window.ETF_BOOT = function () {
     if (!BB) { box.hidden = true; return; }
     rtLoad();
     rtDraw();
+    rtCloudSync();
     rtFetch();
     setInterval(rtFetch, 5000);
+    setInterval(rtCloudSync, 60000);
     box.addEventListener("click", e => {
       const b = e.target.closest("button.rtbtn");
       if (!b) return;
