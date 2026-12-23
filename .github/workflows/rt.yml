@@ -1,0 +1,47 @@
+﻿name: 盘中宽基ETF分钟成交额
+on:
+  schedule:
+    - cron: '*/5 1-3 * * 1-5'   # 北京 09:00-11:55
+    - cron: '*/5 5-7 * * 1-5'   # 北京 13:00-15:55
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rt-minute
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 配置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 抓取分钟成交额
+        run: python rt_minute.py
+
+      # 实时数据必须重新加密打包，才能随页面分发给登录用户
+      - name: 加密打包数据
+        env:
+          ETF_USERS: ${{ secrets.ETF_USERS }}
+        run: node protect.js
+
+      - name: 提交并推送
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin main
+          git add docs/data/rt.js docs/data/bundle.js
+          if git diff --staged --quiet; then
+            echo "盘中数据无变化，跳过提交"
+          else
+            git commit -m "chore(rt): minute turnover $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            git push
+          fi

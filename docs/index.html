@@ -1259,14 +1259,26 @@ window.ETF_BOOT = function () {
   const RT_KEY = "etf_rt_pts";
 
   function rtLoad() {
+    const day = new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Shanghai"}).replace(/-/g, "");
+    const map = {};
+    // 云端每分钟历史点（加密包内分发）
+    const c = window.ETF_RT;
+    if (c && c.day === day && c.points && c.points.length) {
+      c.points.forEach(p => { map[p.label] = p; });
+    }
+    // 本地 5 秒实时点（同分钟覆盖云端点）
     try {
       const o = JSON.parse(localStorage.getItem(RT_KEY) || "null");
-      const day = new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Shanghai"}).replace(/-/g, "");
       if (o && o.day === day && o.pts && o.pts.length) {
-        RT_STATE.day = day; RT_STATE.pts = o.pts;
-        RT_STATE.last = o.pts[o.pts.length - 1];
+        o.pts.forEach(p => { map[p.label] = p; });
       }
     } catch (e) {}
+    const pts = Object.keys(map).sort().map(k => map[k]);
+    if (pts.length) {
+      RT_STATE.day = day; RT_STATE.pts = pts;
+      RT_STATE.last = pts[pts.length - 1];
+      RT_STATE.cloud = c && c.day === day ? c.points.length : 0;
+    }
   }
   function rtSave() {
     try { localStorage.setItem(RT_KEY, JSON.stringify({day: RT_STATE.day, pts: RT_STATE.pts.slice(-400)})); } catch (e) {}
@@ -1319,15 +1331,18 @@ window.ETF_BOOT = function () {
     const stamp = ts || new Date().toISOString().slice(0, 19).replace(/-|T/g, "").replace(/:/g, "");
     const day = stamp.slice(0, 8);
     const label = stamp.slice(8, 10) + ":" + stamp.slice(10, 12) + ":" + stamp.slice(12, 14);
-    if (RT_STATE.day && RT_STATE.day !== day) { RT_STATE.pts = []; }
+    if (RT_STATE.day && RT_STATE.day !== day) { RT_STATE.pts = []; RT_STATE.cloud = 0; }
     RT_STATE.day = day; RT_STATE.ts = label;
     const last = RT_STATE.last;
     const changed = !last || last.label !== label || RT_KEYS.some(k => Math.abs((last[k] || 0) - sums[k]) > 0.001);
     if (changed) {
       const pt = Object.assign({label: label}, sums);
-      RT_STATE.pts.push(pt);
+      const idx = RT_STATE.pts.findIndex(p => p.label === label);
+      if (idx >= 0) RT_STATE.pts[idx] = pt;
+      else RT_STATE.pts.push(pt);
+      RT_STATE.pts.sort((a, b) => a.label.localeCompare(b.label));
       if (RT_STATE.pts.length > 400) RT_STATE.pts.shift();
-      RT_STATE.last = pt;
+      RT_STATE.last = RT_STATE.pts[RT_STATE.pts.length - 1];
       rtSave();
     }
     const today = new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Shanghai"}).replace(/-/g, "");
@@ -1336,7 +1351,7 @@ window.ETF_BOOT = function () {
     el("rt-status").textContent =
       (live ? "实时数据 · 每 5 秒刷新" : "当前非交易时段，显示最近交易日收盘数据") +
       " · 行情时间 " + day + " " + label + " · 七类合计 " + total.toFixed(1) + " 亿" +
-      (RT_STATE.pts.length > 1 ? " · 已采集 " + RT_STATE.pts.length + " 点" : "");
+      (" · 云端历史 " + (RT_STATE.cloud || 0) + " 点 + 本地 " + (RT_STATE.pts.length - (RT_STATE.cloud || 0)) + " 点");
     rtDraw();
   }
 
@@ -1660,6 +1675,7 @@ window.ETF_BOOT = function () {
     if (b.fin) window.ETF_FIN = b.fin;
     if (b.rev) window.ETF_REV = b.rev;
     if (b.broadbase) window.ETF_BROADBASE = b.broadbase;
+    if (b.rt) window.ETF_RT = b.rt;
   }
   function keepMk(mk, remember, acc) {
     try { sessionStorage.setItem(SKEY, toB64(mk)); } catch (e) {}
