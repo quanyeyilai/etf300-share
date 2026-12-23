@@ -6,13 +6,14 @@ import concurrent.futures as cf
 import datetime as dt
 import json
 import os
+import time
 import urllib.request
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 CATS = os.path.join(BASE, "data", "broadbase_etfs.json")
 OUT = os.path.join(BASE, "docs", "data", "rt.js")
 UA = {"User-Agent": "Mozilla/5.0", "Referer": "https://gu.qq.com/"}
-WORKERS = 10
+WORKERS = 4
 
 
 def in_session(now):
@@ -25,7 +26,14 @@ def in_session(now):
 def fetch_minute(sym):
     url = "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=" + sym
     req = urllib.request.Request(url, headers=UA)
-    raw = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "ignore")
+    for attempt in range(3):
+        try:
+            raw = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "ignore")
+            break
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(1 + attempt * 2)
     node = json.loads(raw)["data"][sym]["data"]
     day = node.get("date", "")
     series = {}
