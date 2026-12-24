@@ -1288,12 +1288,22 @@ window.ETF_BOOT = function () {
     // 取云端最近交易日（不要求等于今天），本地点只与同一交易日合并，避免跨日混用
     const base = day || (cloud ? cloud.day : (local ? local.day : null));
     const map = {};
-    let cloudN = 0;
+    let cloudN = 0, lastCloud = "";
     if (cloud && cloud.day === base) {
-      cloud.points.forEach(p => { if (p.label && p.label >= RT_START) { map[p.label] = p; cloudN++; } });
+      cloud.points.forEach(p => {
+        if (p.label && p.label >= RT_START) {
+          map[p.label] = Object.assign({}, p, {d: cloud.day});
+          if (p.label > lastCloud) lastCloud = p.label;
+          cloudN++;
+        }
+      });
     }
+    // 本地点只补充云端覆盖之后的分钟；且必须属于同一交易日，杜绝旧点混绘
     if (local && local.day === base) {
-      local.pts.forEach(p => { if (p.label && p.label >= RT_START) map[p.label] = p; });
+      local.pts.forEach(p => {
+        if (p.label && p.label >= RT_START && p.d === base &&
+            (!lastCloud || p.label > lastCloud)) map[p.label] = p;
+      });
     }
     RT_STATE.day = base;
     RT_STATE.cloud = cloudN;
@@ -1303,7 +1313,8 @@ window.ETF_BOOT = function () {
     RT_STATE.last = RT_STATE.pts.length ? RT_STATE.pts[RT_STATE.pts.length - 1] : null;
   }
   function rtSave() {
-    const pts = RT_STATE.anchor ? RT_STATE.pts.slice(1) : RT_STATE.pts;
+    const pts = (RT_STATE.anchor ? RT_STATE.pts.slice(1) : RT_STATE.pts)
+      .map(p => Object.assign({}, p, {d: RT_STATE.day}));
     try { localStorage.setItem(RT_KEY, JSON.stringify({day: RT_STATE.day, pts: pts.slice(-400)})); } catch (e) {}
   }
 
@@ -1371,7 +1382,7 @@ window.ETF_BOOT = function () {
     const last = RT_STATE.last;
     const changed = !last || last.label !== label || RT_KEYS.some(k => Math.abs((last[k] || 0) - sums[k]) > 0.001);
     if (changed) {
-      const pt = Object.assign({label: label}, sums);
+      const pt = Object.assign({label: label, d: day}, sums);
       const idx = RT_STATE.pts.findIndex(p => p.label === label);
       if (idx >= 0) RT_STATE.pts[idx] = pt;
       else RT_STATE.pts.push(pt);
@@ -1411,9 +1422,12 @@ window.ETF_BOOT = function () {
       if (RT_STATE.day !== c.day) {
         RT_STATE.pts = []; RT_STATE.last = null; RT_STATE.cloud = 0; RT_STATE.anchor = false;
       }
+      const lastCloud = c.points.reduce((a, p) => p.label > a ? p.label : a, "");
       const map = {};
-      RT_STATE.pts.forEach(p => { map[p.label] = p; });
-      c.points.forEach(p => { if (p.label && p.label >= RT_START) map[p.label] = p; });
+      RT_STATE.pts.forEach(p => {
+        if (p.d === c.day && p.label > lastCloud) map[p.label] = p;
+      });
+      c.points.forEach(p => { if (p.label && p.label >= RT_START) map[p.label] = Object.assign({}, p, {d: c.day}); });
       RT_STATE.day = c.day;
       RT_STATE.cloud = c.points.length;
       RT_STATE.pts = Object.keys(map).sort().map(k => map[k]);
@@ -1481,9 +1495,12 @@ window.ETF_BOOT = function () {
       });
       return pt;
     });
+    const lastMin = points[points.length - 1].label;
     const map = {};
-    RT_STATE.pts.forEach(p => { map[p.label] = p; });
-    points.forEach(p => { map[p.label] = p; });
+    RT_STATE.pts.forEach(p => {
+      if (p.d === today && p.label > lastMin) map[p.label] = p;
+    });
+    points.forEach(p => { map[p.label] = Object.assign({}, p, {d: today}); });
     RT_STATE.day = today;
     RT_STATE.cloud = Math.max(RT_STATE.cloud || 0, points.length);
     RT_STATE.pts = Object.keys(map).sort().map(k => map[k]);
