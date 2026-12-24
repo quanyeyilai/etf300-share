@@ -42,10 +42,27 @@ async function kekFrom(pw, salt) {
 }
 
 async function main() {
+  const FILES = [['data', 'data.js'], ['macro', 'macro.js'], ['sector', 'sector.js'],
+    ['stocks', 'stocks.js'], ['fin', 'fin.js'], ['rev', 'rev.js'],
+    ['broadbase', 'broadbase.js'], ['rt', 'rt.js']];
+  const CORE = new Set(['data', 'macro', 'sector', 'stocks', 'fin', 'rev']);
   const bundle = {};
-  for (const [key, file] of [['data', 'data.js'], ['macro', 'macro.js'], ['sector', 'sector.js'], ['stocks', 'stocks.js'], ['fin', 'fin.js'], ['rev', 'rev.js'], ['broadbase', 'broadbase.js'], ['rt', 'rt.js']]) {
+  for (const [key, file] of FILES) {
     const p = path.join(DATA_DIR, file);
-    bundle[key] = fs.existsSync(p) ? parseJs(p) : null;
+    if (!fs.existsSync(p)) {
+      if (CORE.has(key)) {
+        console.error('缺少核心明文数据 ' + file + '，拒绝生成不完整的加密包（避免覆盖线上数据）');
+        process.exit(1);
+      }
+      bundle[key] = null;
+      continue;
+    }
+    const val = parseJs(p);
+    if (CORE.has(key) && (!val || !Object.keys(val).length)) {
+      console.error('核心明文数据为空 ' + file + '，拒绝生成不完整的加密包');
+      process.exit(1);
+    }
+    bundle[key] = val;
   }
 
   const raw = Buffer.from(JSON.stringify(bundle), 'utf-8');
