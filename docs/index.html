@@ -1407,6 +1407,7 @@ window.ETF_BOOT = function () {
       const c = window.ETF_RT;
       if (!c || !c.points || !c.points.length) return;
       if (RT_STATE.day && c.day < RT_STATE.day) return;
+      if (c.day === RT_STATE.day && c.points.length < (RT_STATE.cloud || 0)) return;
       if (RT_STATE.day !== c.day) {
         RT_STATE.pts = []; RT_STATE.last = null; RT_STATE.cloud = 0; RT_STATE.anchor = false;
       }
@@ -1426,6 +1427,73 @@ window.ETF_BOOT = function () {
     };
     s.onerror = function () { s.remove(); };
     document.head.appendChild(s);
+  }
+
+  // 浏览器直连腾讯分时接口，按分钟重建当日 09:30 起完整曲线（不依赖云端定时任务）
+  let rtSyncing = false;
+  async function rtMinuteSync() {
+    if (rtSyncing || !RT_STATE.std) return;
+    const BB = window.ETF_BROADBASE;
+    if (!BB) return;
+    const bj = new Date(Date.now() + 8 * 3600 * 1000);
+    const wd = bj.getUTCDay(), hm = bj.getUTCHours() * 100 + bj.getUTCMinutes();
+    if (wd === 0 || wd === 6 || hm < 930 || hm > 1505) return;
+    const syms = [];
+    RT_KEYS.forEach(k => (BB[k].std || []).forEach(s => { if (syms.indexOf(s) < 0) syms.push(s); }));
+    rtSyncing = true;
+    const res = {};
+    let idx = 0, ok = 0;
+    async function worker() {
+      while (idx < syms.length) {
+        const sym = syms[idx++];
+        try {
+          const r = await fetch("https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=" + sym, {cache: "no-store"});
+          if (!r.ok) continue;
+          const j = await r.json();
+          const node = j.data && j.data[sym] && j.data[sym].data;
+          if (!node || !node.data || !node.data.length) continue;
+          const ser = {};
+          node.data.forEach(row => {
+            const p = row.split(" ");
+            if (p.length >= 4 && p[0].length === 4) ser[p[0]] = Number(p[3]) / 1e8;
+          });
+          res[sym] = {day: node.date || "", ser: ser};
+          ok++;
+        } catch (e) {}
+      }
+    }
+    await Promise.all(Array.from({length: 6}, worker));
+    rtSyncing = false;
+    if (ok < syms.length * 0.85) return;
+    const today = new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Shanghai"}).replace(/-/g, "");
+    const good = Object.keys(res).filter(s => res[s].day === today);
+    if (good.length < syms.length * 0.85) return;
+    const minSet = {};
+    good.forEach(s => Object.keys(res[s].ser).forEach(m => { if (m >= "0930") minSet[m] = 1; }));
+    const mins = Object.keys(minSet).sort();
+    if (!mins.length) return;
+    const last = {};
+    const points = mins.map(m => {
+      good.forEach(s => { if (res[s].ser[m] != null) last[s] = res[s].ser[m]; });
+      const pt = {label: m.slice(0, 2) + ":" + m.slice(2) + ":00"};
+      RT_KEYS.forEach(k => {
+        pt[k] = +(BB[k].std || []).reduce((a, s) => a + (last[s] || 0), 0).toFixed(2);
+      });
+      return pt;
+    });
+    const map = {};
+    RT_STATE.pts.forEach(p => { map[p.label] = p; });
+    points.forEach(p => { map[p.label] = p; });
+    RT_STATE.day = today;
+    RT_STATE.cloud = Math.max(RT_STATE.cloud || 0, points.length);
+    RT_STATE.pts = Object.keys(map).sort().map(k => map[k]);
+    RT_STATE.anchor = false;
+    rtEnsureStart();
+    RT_STATE.last = RT_STATE.pts[RT_STATE.pts.length - 1];
+    rtSave();
+    rtStatus(RT_STATE.day, points[points.length - 1].label,
+      RT_KEYS.reduce((a, k) => a + (RT_STATE.last[k] || 0), 0));
+    rtDraw();
   }
 
   function rtSeriesData(vals) {
@@ -1534,9 +1602,11 @@ window.ETF_BOOT = function () {
     rtLoad();
     rtDraw();
     rtCloudSync();
+    rtMinuteSync();
     rtFetch();
     setInterval(rtFetch, 5000);
     setInterval(rtCloudSync, 60000);
+    setInterval(rtMinuteSync, 60000);
     box.addEventListener("click", e => {
       const b = e.target.closest("button.rtbtn");
       if (!b) return;
