@@ -1330,6 +1330,9 @@ window.ETF_BOOT = function () {
     const vals = {};
     let done = 0, ts = null;
     batches.forEach(batch => {
+      // 先清掉上一轮残留的 v_* 全局变量，避免失败批次沿用旧成交额配新时间戳
+      const clear = () => batch.forEach(sym => { try { delete window["v_" + sym]; } catch (e) {} });
+      clear();
       const s = document.createElement("script");
       s.src = "https://qt.gtimg.cn/q=" + batch.join(",") + "&r=" + Date.now();
       s.onload = function () {
@@ -1341,10 +1344,11 @@ window.ETF_BOOT = function () {
           if (isFinite(amt) && amt >= 0) vals[sym] = amt;
           if (f[30] && f[30].length >= 14) ts = f[30];
         });
+        clear();
         s.remove();
         if (++done === batches.length) rtFinish(vals, ts);
       };
-      s.onerror = function () { s.remove(); if (++done === batches.length) rtFinish(vals, ts); };
+      s.onerror = function () { clear(); s.remove(); if (++done === batches.length) rtFinish(vals, ts); };
       document.head.appendChild(s);
     });
   }
@@ -1380,6 +1384,8 @@ window.ETF_BOOT = function () {
     }
     RT_STATE.day = day; RT_STATE.ts = label;
     const last = RT_STATE.last;
+    // 累计成交额不应回落；若某类明显小于上一采样点，说明混入了旧行情，丢弃本次样本
+    if (last && last.d === day && RT_KEYS.some(k => sums[k] < (last[k] || 0) - 0.05)) return;
     const changed = !last || last.label !== label || RT_KEYS.some(k => Math.abs((last[k] || 0) - sums[k]) > 0.001);
     if (changed) {
       const pt = Object.assign({label: label, d: day}, sums);

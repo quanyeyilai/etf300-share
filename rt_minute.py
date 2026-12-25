@@ -20,7 +20,7 @@ def in_session(now):
     if now.weekday() >= 5:
         return False
     hm = now.hour * 100 + now.minute
-    return (930 <= hm <= 1130) or (1300 <= hm <= 1505)
+    return 930 <= hm <= 1505
 
 
 def fetch_minute(sym):
