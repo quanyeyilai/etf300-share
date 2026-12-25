@@ -1342,7 +1342,8 @@ window.ETF_BOOT = function () {
           const f = v.split("~");
           const amt = Number(f[37]);
           if (isFinite(amt) && amt >= 0) vals[sym] = amt;
-          if (f[30] && f[30].length >= 14) ts = f[30];
+          // 取全批最新行情时间；个别冷门 ETF 的 f[30] 可能是很早的最后成交时间
+          if (f[30] && f[30].length >= 14 && (!ts || f[30] > ts)) ts = f[30];
         });
         clear();
         s.remove();
@@ -1384,8 +1385,9 @@ window.ETF_BOOT = function () {
     }
     RT_STATE.day = day; RT_STATE.ts = label;
     const last = RT_STATE.last;
-    // 累计成交额不应回落；若某类明显小于上一采样点，说明混入了旧行情，丢弃本次样本
-    if (last && last.d === day && RT_KEYS.some(k => sums[k] < (last[k] || 0) - 0.05)) return;
+    // 累计成交额不应回落，时间也不应倒退；否则说明混入了旧行情，丢弃本次样本
+    if (last && last.d === day && (label < last.label ||
+        RT_KEYS.some(k => sums[k] < (last[k] || 0) - 0.05))) return;
     const changed = !last || last.label !== label || RT_KEYS.some(k => Math.abs((last[k] || 0) - sums[k]) > 0.001);
     if (changed) {
       const pt = Object.assign({label: label, d: day}, sums);
@@ -1561,7 +1563,15 @@ window.ETF_BOOT = function () {
     return RT_TICKS.indexOf(x) >= 0 ? rtHmX(x) : "";
   }
   function rtPairs(vals) {
-    return vals.map((v, i) => [rtX(RT_STATE.pts[i].label), v]);
+    const out = [];
+    let prevX = -1;
+    vals.forEach((v, i) => {
+      const x = rtX(RT_STATE.pts[i].label);
+      if (x <= prevX) return; // 防御：跳过时间倒退的旧点，避免往回连出水平线
+      out.push([x, v]);
+      prevX = x;
+    });
+    return out;
   }
 
   function rtDraw() {
